@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "fasteners": {
+    "M3_SOCKET_CAP": { "type": "bolt", "thread": "M3", "clearanceR": 1.65, "headR": 2.85, "headDepth": 3.0 },
+    "M3_HEAT_SET_SHORT": { "type": "heat_set_insert", "thread": "M3", "clearanceR": 2.0, "depth": 4.0, "taperDeg": 4.0 },
+    "M3_HEAT_SET_LONG": { "type": "heat_set_insert", "thread": "M3", "clearanceR": 2.0, "depth": 6.0, "taperDeg": 4.0 },
+    "M3_NUT": { "type": "nut", "thread": "M3", "clearanceR": 3.3 },
+    "M4_SOCKET_CAP": { "type": "bolt", "thread": "M4", "clearanceR": 2.2, "headR": 3.65, "headDepth": 4.0 },
+    "M4_HEAT_SET_SHORT": { "type": "heat_set_insert", "thread": "M4", "clearanceR": 2.7, "depth": 5.0, "taperDeg": 4.0 },
+    "M5_SOCKET_CAP": { "type": "bolt", "thread": "M5", "clearanceR": 2.7, "headR": 4.35, "headDepth": 5.0 },
+    "M5_HEAT_SET_SHORT": { "type": "heat_set_insert", "thread": "M5", "clearanceR": 3.3, "depth": 5.5, "taperDeg": 4.0 }
+  }
+}

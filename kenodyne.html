@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kenodyne · regenerative dual-motor</title>
+<link rel="icon" href="data:," />
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.185.1/build/three.module.js", "three/examples/jsm/": "https://unpkg.com/three@0.185.1/examples/jsm/", "uplot": "https://unpkg.com/uplot@1.6.32/dist/uPlot.esm.js", "three-mesh-bvh": "https://unpkg.com/three-mesh-bvh@0.9.14/build/index.module.js" } }
+</script>
+<style>
+:root {
+    --bg: #0a0a16; --panel: #0d0d1a; --card: #111124; --border: #1e1e35;
+    --text: #c0c0d0; --dim: #666680; --accent: #ff8833; --accent2: #3399ff;
+    --green: #40b860; --red: #e04040; --warn: #e0a030;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--text); display:flex; height:100vh; overflow:hidden; }
+a { color:var(--accent2); } a:hover { color:var(--accent); }
+#sidebar { width:340px; min-width:340px; background:var(--panel); border-right:1px solid var(--border); display:flex; flex-direction:column; overflow:hidden; }
+#sidebar-title { padding:12px 14px 8px; font-size:15px; font-weight:700; color:#fff; border-bottom:1px solid var(--border); flex-shrink:0; }
+#sidebar-title small { display:block; font-size:10px; font-weight:400; color:var(--dim); margin-top:2px; }
+#controls { flex:1; overflow-y:auto; padding:6px 10px 90px; }
+#main { flex:1; display:flex; flex-direction:column; position:relative; }
+#viewport { flex:1; }
+#viewport canvas { display:block; width:100%!important; height:100%!important; }
+#toolbar { position:absolute; bottom:0; left:0; right:0; z-index:20; background:rgba(13,13,26,.95); backdrop-filter:blur(6px); border-top:1px solid var(--border); padding:6px 14px; display:flex; flex-direction:column; gap:3px; max-height:58vh; overflow:hidden; }
+#msgs { max-height:30vh; min-height:0; flex-shrink:1; overflow-y:auto; overscroll-behavior:contain; display:flex; flex-direction:column; gap:2px; }
+#msgs.collapsed { max-height:17px; overflow:hidden; }
+#msg-toggle { background:none; border:none; color:var(--dim); font-size:10px; cursor:pointer; padding:0 4px; }
+#toolbar-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; flex-shrink:0; }
+#toolbar .status { flex:1 1 100%; min-width:0; font-size:11px; color:var(--dim); padding-right:274px; }
+#warn { font-size:11px; color:var(--warn); padding-right:274px; max-height:22vh; min-height:0; flex-shrink:1; overflow-y:auto; overscroll-behavior:contain; } #warn:empty { display:none; }
+#info { font-size:11px; color:var(--accent2); padding-right:274px; } #info:empty { display:none; }
+#toolbar button { background:var(--accent); color:#fff; border:none; border-radius:4px; padding:6px 12px; font-size:11px; font-weight:600; cursor:pointer; white-space:nowrap; }
+#toolbar button:hover { filter:brightness(1.15); }
+#toolbar button.secondary { background:var(--accent2); }
+.section { border-bottom:1px solid var(--border); }
+.section-hdr { padding:8px 6px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.8px; color:var(--accent); cursor:pointer; display:flex; align-items:center; gap:6px; user-select:none; }
+.section-hdr::before { content:'\25be'; font-size:9px; transition:transform .15s; }
+.section-hdr.collapsed::before { transform:rotate(-90deg); }
+.section-body { padding:2px 4px 8px; }
+.section-hdr.collapsed+.section-body { display:none; }
+.param-row { display:flex; align-items:center; gap:6px; margin:3px 0; font-size:11px; }
+.param-row label { width:100px; flex-shrink:0; color:var(--dim); }
+.param-row input[type=range] { flex:1; accent-color:var(--accent); height:4px; }
+.param-row .val { width:44px; text-align:right; font-variant-numeric:tabular-nums; color:#fff; }
+.param-row .unit { width:26px; color:var(--dim); font-size:10px; }
+.hint { font-size:10px; color:var(--dim); padding:4px 6px 2px; line-height:1.4; }
+.hint b { color:var(--text); font-weight:600; }
+.toggle-row { display:flex; align-items:center; justify-content:space-between; margin:2px 0 4px; }
+.toggle-row label { font-size:11px; font-weight:600; color:#ddd; }
+.toggle { position:relative; width:32px; height:18px; flex-shrink:0; }
+.toggle input { opacity:0; width:0; height:0; }
+.toggle span { position:absolute; inset:0; background:#333; border-radius:9px; cursor:pointer; transition:.2s; }
+.toggle span::before { content:''; position:absolute; width:14px; height:14px; left:2px; top:2px; background:#888; border-radius:50%; transition:.2s; }
+.toggle input:checked+span { background:var(--accent); }
+.toggle input:checked+span::before { transform:translateX(14px); background:#fff; }
+#readout { max-height: calc(100% - 200px); overflow-y: auto; overscroll-behavior: contain; position:absolute; top:10px; right:10px; width:260px; background:rgba(13,13,26,.9); border:1px solid var(--border); border-radius:8px; padding:8px 10px; backdrop-filter:blur(6px); z-index: 5; }
+#sim-out .srow { display:flex; justify-content:space-between; font-size:11px; margin:2px 0; gap:8px; }
+#sim-out .srow b { font-variant-numeric:tabular-nums; text-align:right; }
+#sim-chart { width:100%; height:104px; display:block; margin:6px 0 2px; background:#0a0a16; border:1px solid var(--border); border-radius:3px; }
+.sbtn { font-size:10px; padding:3px 8px; }
+#legend { margin:6px 0 4px; }
+#legend .lg { display:flex; align-items:center; gap:6px; font-size:10.5px; margin:2px 0; }
+#legend .sw { flex:0 0 9px; height:9px; border-radius:2px; border:1px solid rgba(255,255,255,.22); }
+#legend .nm { flex:1 1 auto; }
+#legend .qt { flex:0 0 auto; color:var(--dim); font-variant-numeric:tabular-nums; }
+#legend .warnpose { color:var(--warn); }
+/* ── EXPLODED-VIEW CALLOUTS ── one left-hand column of labels + SVG leaders, so nothing
+   can collide with the readout panel on the right or the toolbar at the bottom. */
+#xlabels, #xleads { position:absolute; inset:0; pointer-events:none; z-index:4; }
+#xlabels { overflow:hidden; }
+.xlab { position:absolute; width:210px; display:flex; align-items:flex-start; gap:6px; transform:translateY(-50%);
+    background:rgba(13,13,26,.88); border:1px solid var(--border); border-left:2px solid var(--sw,var(--accent));
+    border-radius:4px; padding:3px 7px; backdrop-filter:blur(4px); }
+.xlab .xn { flex:0 0 15px; height:15px; border-radius:50%; background:var(--sw,var(--accent)); color:#0a0a16;
+    font-size:9px; font-weight:800; line-height:15px; text-align:center; font-variant-numeric:tabular-nums; }
+.xlab .xn.ghost { background:none; border:1px dashed var(--dim); color:var(--dim); font-weight:600; }
+.xlab .xt { flex:1 1 auto; font-size:10.5px; font-weight:600; color:#fff; line-height:1.25; }
+.xlab .xt em { display:block; font-style:normal; font-size:9.5px; font-weight:400; color:var(--dim); }
+/* the column has to fit however tall the window is: drop the role to one clipped line, then
+   to nothing, rather than letting ten callouts overlap each other */
+#xlabels.tight .xlab .xt em { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#xlabels.compact .xlab .xt em { display:none; }
+#readout h4 { font-size:10px; color:var(--accent); text-transform:uppercase; letter-spacing:.8px; margin-bottom:6px; }
+#readout .rrow { display:flex; justify-content:space-between; font-size:11px; margin:2px 0; }
+#readout .rrow b { color:#fff; font-variant-numeric:tabular-nums; font-weight:600; }
+#readout .rsep { border-top:1px solid var(--border); margin:5px 0; }
+#readout .bootbig { font-size:15px; font-weight:700; text-align:center; margin:4px 0; font-variant-numeric:tabular-nums; }
+</style>
+</head>
+<body>
+<div id="sidebar">
+    <div id="sidebar-title">Kenodyne<small>κενόν + δύναμις — void-force. A craft pulled by the organized absence it maintains; the sky does the pushing</small></div>
+    <div id="controls"></div>
+</div>
+<div id="main">
+    <div id="viewport"></div>
+    <svg id="xleads" style="display:none"></svg>
+    <div id="xlabels" style="display:none"></div>
+    <div id="readout"></div>
+    <div id="toolbar">
+        <div id="warn"></div>
+        <div id="msgs" class="collapsed">
+            <div id="info"></div>
+        </div>
+        <div id="toolbar-row">
+            <div class="status" id="status">Ready</div>
+            <button id="msg-toggle">notes ▾</button>
+            <button id="btn-readme" class="secondary">README</button>
+            <button id="btn-reset-params" class="secondary" title="forget the saved device and reload factory defaults">reset</button>
+            <button id="btn-explode" class="secondary" title="separate the parts along the assembly axis and label them in assembly order (X)">exploded view</button>
+            <button id="btn-stl-stern">STL stern</button>
+            <button id="btn-stl-aug">STL aug</button>
+            <button id="btn-stl-nose">STL nose base</button>
+            <button id="btn-stl-cap">STL nose cap</button>
+            <button id="btn-stl-disc">STL nose disc</button>
+            <button id="btn-stl-disc-stern">STL stern disc</button>
+            <button id="btn-stl-crown">STL rotor</button>
+            <button id="btn-stl-stern-rotor">STL stern rotor</button>
+        </div>
+    </div>
+</div>
+
+    <script type="module" src="/src/kenodyne/main.js"></script>
+</body>
+</html>

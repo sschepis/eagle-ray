@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "components": [
+    {
+      "id": "wing",
+      "name": "Wing skin",
+      "notes": "printable hollow shell — see airframe STL export"
+    },
+    {
+      "id": "ports",
+      "name": "Port slots & flaps",
+      "notes": "slot through-cuts in wing-skins; flaps printable closed (port-flaps); actuation is D2"
+    },
+    {
+      "id": "duct",
+      "name": "Wing plenums",
+      "notes": "collector runs + intake vestibule walls printable (duct-runs, mouth-walls); slot flaps visual only"
+    },
+    {
+      "id": "floor",
+      "name": "Floor (septum plate)",
+      "notes": "printable — see airframe STL export"
+    },
+    {
+      "id": "collar",
+      "name": "Mount collar & inlets",
+      "notes": "printable — see airframe STL export"
+    },
+    {
+      "id": "nacelle",
+      "name": "Nacelle fairing",
+      "notes": "printable — see airframe STL export"
+    },
+    {
+      "id": "motor",
+      "name": "Motor",
+      "notes": "printable — see airframe STL export"
+    },
+    {
+      "id": "tail",
+      "name": "Tail vane",
+      "notes": "printable — see airframe STL export"
+    }
+  ]
+}

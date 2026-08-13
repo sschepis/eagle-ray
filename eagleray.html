@@ -1,0 +1,2525 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Manta — wing ports, circulation control</title>
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.157.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.157.0/examples/jsm/" } }
+</script>
+<style>
+:root { --bg:#0d0d1a; --pan:#14141f; --bord:#2a2a3d; --ink:#e8e8f0; --dim:#8a8aa0;
+        --accent:#59c7ff; --green:#5ad46a; --warn:#ffb347; --red:#ff5445; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink);
+       font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace; display:flex; height:100vh; overflow:hidden; }
+#side { width:340px; flex:0 0 340px; background:var(--pan); border-right:1px solid var(--bord);
+        overflow-y:auto; padding:12px; }
+#main { flex:1; position:relative; }
+#view { position:absolute; inset:0; }
+#view canvas { display:block; }
+h1 { font-size:14px; margin:0 0 2px; }
+.sub { color:var(--dim); font-size:11px; margin-bottom:10px; }
+.grp { border-top:1px solid var(--bord); margin-top:10px; padding-top:8px; }
+.grp h2 { font-size:10px; text-transform:uppercase; letter-spacing:.09em; color:var(--dim); margin:0 0 6px; font-weight:600; }
+.row { display:flex; align-items:center; gap:8px; margin:3px 0; }
+.row label { flex:1 1 auto; font-size:11px; }
+.row input[type=range] { flex:0 0 104px; accent-color:var(--accent); }
+.row .val { flex:0 0 48px; text-align:right; font-size:11px; color:var(--accent); font-variant-numeric:tabular-nums; }
+.row .unit { flex:0 0 30px; font-size:10px; color:var(--dim); }
+.tog { display:flex; align-items:center; justify-content:space-between; margin:4px 0; font-size:11px; }
+#out .r { display:flex; justify-content:space-between; gap:8px; font-size:11px; margin:2px 0; }
+#out .r b { font-variant-numeric:tabular-nums; }
+.note { font-size:10.5px; color:var(--dim); line-height:1.5; margin-top:6px; }
+#msg { font-size:10.5px; margin-top:8px; line-height:1.5; }
+#msg .f { color:var(--red); } #msg .p { color:var(--green); } #msg .w { color:var(--warn); }
+button { background:#1e1e2e; color:var(--ink); border:1px solid var(--bord); border-radius:3px;
+         padding:5px 10px; font:inherit; font-size:11px; cursor:pointer; }
+button:hover { border-color:var(--accent); }
+button.on { background:var(--accent); color:#08131c; border-color:var(--accent); font-weight:600; }
+#sect { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; margin:6px 0; }
+#cutx { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; margin:6px 0; }
+#bnds { font-size:10px; line-height:1.45; font-variant-numeric:tabular-nums; }
+#bnds .d { border-top:1px solid var(--bord); padding:5px 0 3px; }
+#bnds .h { color:var(--accent); font-weight:600; letter-spacing:.04em; }
+#bnds table { width:100%; border-collapse:collapse; }
+#bnds td { padding:0; color:var(--dim); white-space:nowrap; }
+#bnds td.n { text-align:right; color:var(--ink); }
+#bnds td.g { color:var(--ink); }
+#cutx button { padding:6px 0; font-size:10px; }
+#sect button { padding:6px 0; font-size:10px; }
+#hud { position:absolute; left:12px; top:12px; font-size:11px; color:var(--dim);
+       background:rgba(13,13,26,.82); padding:6px 9px; border:1px solid var(--bord); border-radius:3px; }
+canvas#rose { width:100%; height:150px; display:block; margin:6px 0 2px; background:#0a0a16;
+              border:1px solid var(--bord); border-radius:3px; }
+</style>
+</head>
+<body>
+<div id="side">
+  <h1>Manta</h1>
+  <div class="sub">wing ports &rarr; circulation control</div>
+
+  <div class="grp"><h2>Plenum &amp; flow</h2>
+    <div class="note" style="margin-top:0"><b>Where the air goes in.</b> Two mouths, no more. The
+      <b>main intake</b> is the open bore at the <b>front of the motor</b>, ringed exactly like the
+      exhaust. The motor rides low and forward as a <b>belly pod</b>, so the bore takes clean air under
+      the wing rather than its wake, and vents just past the trailing edge. The
+      <b>secondary intake</b> is the eight strips along the <b>leading edges</b>, upper and lower;
+      they replace the shoulder ring entirely. Everything else is skin.</div>
+    <div class="row"><label>Core depression</label><input type="range" id="p-dp" min="200" max="4000" step="50"><span class="val" id="v-dp"></span><span class="unit">Pa</span></div>
+    <div class="row"><label>Airspeed</label><input type="range" id="p-v" min="0" max="60" step="1"><span class="val" id="v-v"></span><span class="unit">m/s</span></div>
+    <div class="row"><label>Balance</label><input type="range" id="p-bal" min="0.2" max="2.5" step="0.05"><span class="val" id="v-bal"></span><span class="unit">&times;</span></div>
+    <div class="row"><label>CC gain</label><input type="range" id="p-cc" min="4" max="45" step="1"><span class="val" id="v-cc"></span><span class="unit"></span></div>
+    <div class="note">Balance is stern capacity &divide; crown delivery, and it chooses the
+      <b>mechanism</b>: above 1 the plenum is sub-ambient and the ports <b>suck</b> (boundary-layer
+      control, bounded); below 1 it is pressurised and they <b>blow</b> (circulation control, strong).
+      <b>CC gain</b> is the one free coefficient &mdash; how much &Delta;C<sub>L</sub> a unit of blowing
+      momentum buys. It is not measured.</div>
+  </div>
+  <div class="grp"><h2>Airframe</h2>
+    <div class="row"><label>Mass</label><input type="range" id="p-m" min="30" max="900" step="5"><span class="val" id="v-m"></span><span class="unit">g</span></div>
+    <div class="row"><label>Span</label><input type="range" id="p-span" min="120" max="900" step="10"><span class="val" id="v-span"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Chord</label><input type="range" id="p-ch" min="60" max="500" step="10"><span class="val" id="v-ch"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Section thickness</label><input type="range" id="p-tc" min="3" max="20" step="0.5"><span class="val" id="v-tc"></span><span class="unit">% c</span></div>
+    <div class="row"><label>LE fullness</label><input type="range" id="p-le" min="0" max="100" step="2"><span class="val" id="v-le"></span><span class="unit">%</span></div>
+    <div class="note" style="margin-top:0"><b>How wingy the wing is.</b> <b>Section thickness</b> is
+      maximum half-thickness as a fraction of local chord &mdash; it sets the outboard sections; inboard
+      the barrel still dictates depth, because the motor has to fit. <b>LE fullness</b> is how fast the
+      section reaches that thickness from the nose: 0% is a knife edge, 100% a blunt round nose. The
+      port slots ride the same profile, so a fuller edge recesses them deeper and a sharp one squeezes
+      them out toward the skin.</div>
+    <div class="tog"><label>Ghost mode (see-through skin)</label><input type="checkbox" id="p-gh"></div>
+    <div class="tog"><label>Analysis arrows &amp; CG marker</label><input type="checkbox" id="p-an"></div>
+    <div class="row"><label>Motor length</label><input type="range" id="p-bl" min="45" max="220" step="2"><span class="val" id="v-bl"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Motor position</label><input type="range" id="p-re" min="90" max="180" step="2"><span class="val" id="v-re"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Motor drop</label><input type="range" id="p-dr" min="0" max="60" step="1"><span class="val" id="v-dr"></span><span class="unit">mm</span></div>
+    <div class="row"><label>CG aft of nose</label><input type="range" id="p-cg" min="20" max="200" step="2"><span class="val" id="v-cg"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Stations/side</label><input type="range" id="p-n" min="2" max="6" step="1"><span class="val" id="v-n"></span><span class="unit"></span></div>
+  </div>
+
+  <div class="grp"><h2>Tail vane</h2>
+    <div class="row"><label>Length</label><input type="range" id="p-tl" min="40" max="220" step="5"><span class="val" id="v-tl"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Width</label><input type="range" id="p-tw" min="8" max="60" step="2"><span class="val" id="v-tw"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Deflection</label><input type="range" id="p-td" min="0" max="30" step="1"><span class="val" id="v-td"></span><span class="unit">&deg;</span></div>
+    <div class="row"><label>Azimuth</label><input type="range" id="p-ta" min="0" max="350" step="10"><span class="val" id="v-ta"></span><span class="unit">&deg;</span></div>
+    <div class="note">A rigid straight tail on a <b>ball-and-socket</b>, lying in the exhaust vector &mdash;
+      the only external moving part. Two degrees of freedom: how far it deflects and which way. Azimuth
+      0&deg; is up, so it pitches; 90&deg; yaws. Unlike the wing ports it turns jet <b>momentum</b>, so it
+      works at a standstill &mdash; set Airspeed to 0 and watch which authority survives.</div>
+  </div>
+
+  <div class="grp"><h2>Wing ports</h2>
+    <div id="sect"></div>
+    <div class="row"><label>Port open</label><input type="range" id="p-occ" min="0" max="100" step="5"><span class="val" id="v-occ"></span><span class="unit">%</span></div>
+    <div class="row" style="gap:6px">
+      <button id="b-clear">open all</button>
+      <button id="b-roll">roll</button>
+      <button id="b-pitch">spoil one wing</button>
+      <button id="b-lift">lift</button>
+    </div>
+    <div class="note"><b>T</b> = upper surface, <b>B</b> = lower; <b>p</b>/<b>s</b> = port/starboard,
+      numbered root&rarr;tip. Opening <b>both</b> surfaces at one station shorts the pressures together
+      and dumps that strip's lift &mdash; a spoiler, shown red. One surface only modulates circulation,
+      shown green. Both strips run <b>along the leading edge</b>, top and bottom &mdash; as far forward as
+      the wing allows, because a slot only influences the surface behind it and this animal only ever
+      flies forward. They are <b>internal flaps</b> behind the skin &mdash; they open and close inside the
+      wing, so nothing protrudes and the only external moving part on the whole animal is the tail.<br><br>Watch <b>pitch moment</b>: a symmetric lift change is never pure lift, because
+      it acts at the wing's aerodynamic centre and that is offset from the CG. Move <b>CG aft of nose</b>
+      to trim it out — the CG position where a symmetric port pattern pitches zero is this airframe's
+      neutral point.<br><br><b>Two stations per side (8 ports) is the V1 number.</b> The wing is swept,
+      so inboard ports sit well ahead of outboard ones — spanwise IS chordwise here. One station per
+      side gives roll and lift but welds pitch to lift; the second station separates them. More
+      stations refine the distribution without adding an axis.</div>
+  </div>
+
+    <div class="grp"><h2>Visible</h2>
+    <div class="tog"><label>Wing skin</label><input type="checkbox" id="s-wing"></div>
+    <div class="tog"><label>Port slots &amp; flaps</label><input type="checkbox" id="s-ports"></div>
+    <div class="tog"><label>Wing plenums</label><input type="checkbox" id="s-duct"></div>
+    <div class="tog"><label>Floor (septum plate)</label><input type="checkbox" id="s-floor"></div>
+    <div class="tog"><label>Mount collar &amp; inlets</label><input type="checkbox" id="s-collar"></div>
+    <div class="tog"><label>Nacelle fairing</label><input type="checkbox" id="s-nac"></div>
+    <div class="tog"><label>Motor</label><input type="checkbox" id="s-motor"></div>
+    <div class="tog"><label>Tail vane</label><input type="checkbox" id="s-tail"></div>
+    <div class="row" style="gap:6px"><button id="b-all">show all</button><button id="b-none">hide all</button>
+      <button id="b-ducts">ducts only</button></div>
+    <div class="note">Hiding is not ghosting: a hidden part is not drawn at all, so what is left can be
+      read against the grid. <b>Ducts only</b> is the assembly view — passages, collar and inlets, nothing
+      else in the way.</div>
+  </div>
+
+  <div class="grp"><h2>Cross-section</h2>
+    <div class="tog"><label>One wing only</label><input type="checkbox" id="x-half"></div>
+    <div id="cutx">
+      <button id="x-off" class="on">off</button><button id="x-span">span</button>
+      <button id="x-chord">chord</button><button id="x-water">water</button>
+    </div>
+    <div class="row"><label>Cut at</label><input type="range" id="x-at" min="0" max="100" step="1"><span class="val" id="v-xat"></span><span class="unit">mm</span></div>
+    <div class="tog"><label>Keep far side</label><input type="checkbox" id="x-flip"></div>
+    <div class="note" style="margin-top:2px">The craft is a mirror pair, so <b>one wing only</b> loses nothing and
+      halves what you have to look through. The cut plane then slices it: <b>span</b> gives you the classic
+      wing section with the port and its passage in profile, <b>chord</b> looks down the leading edge at the
+      vestibules, <b>water</b> separates the upper and lower systems. Cut surfaces are open — you are seeing
+      into the cavities, not at capped faces — which is the point.</div>
+  </div>
+
+  <div class="grp"><h2>Selection</h2>
+    <div class="note" id="selinfo" style="margin-top:0">nothing selected — click a duct</div>
+    <div class="row" style="gap:6px"><button id="b-draw">✏ draw bound</button><button
+      id="b-clear-one">reset this duct</button><button id="b-clear-edits">reset all ducts</button></div>
+    <div class="note">Click a duct to select it; every rectangle it routes through appears. Click a
+      <b>gate outline</b> to select that gate, or a <b>corner</b> to move it with the gizmo. <b>Delete</b>
+      removes the selected gate and reroutes the duct through what is left; the first and last gates are the
+      mates it has to meet, so those stay. <b>Esc</b> clears. A gate stays a rectangle: dragging a corner
+      resizes it about the opposite corner, in its own plane. Edits and deletions persist;
+      <b>reset</b> returns them to derived.</div>
+  </div>
+
+  <div class="grp"><h2>Duct bounds</h2>
+    <div id="bnds"></div>
+    <div class="row" style="gap:6px"><button id="b-json">copy route JSON</button><span class="unit"
+      id="rsz"></span></div>
+    <div class="note" style="margin-top:2px">A passage is defined by the <b>ordered rectangles it passes
+      through</b> — nothing else. Each row is one gate: its centre and its width × depth in millimetres, with
+      the cross-sectional area it presents. The first gate is the aperture the vestibule terminates on, the
+      last is the ring sector. Starboard only; the port wing is this mirrored exactly.<br><br>
+      The full route — every gate's centre, axes, four corners and area — is written to local storage as
+      <b>manta.routes.v1</b> on every build, alongside the airframe numbers it was derived from. Your own
+      moves and deletions are stored separately in <b>manta.settings.v5</b> and are what survive a reload;
+      the route itself stays derived, so changing span or motor position still reroutes.</div>
+  </div>
+
+  <div class="grp"><h2>Response</h2>
+    <canvas id="rose"></canvas>
+    <div id="out"></div>
+    <div id="msg"></div>
+  </div>
+
+  <div class="grp"><h2>What this is</h2>
+    <div class="note">The secondary intake moved off the fuselage and onto the <b>wings</b>, which
+      changes what it is. A port on a shell is a pressure tap making a small direct force. A port on
+      a wing surface modulates the lift the wing is <b>already making</b> &mdash; a multiplier, and
+      an order of magnitude more authority. One circulatory system: the crown is the mouth, the
+      plenum the gut, the exhaust the vent, and these ports are how the animal changes its posture.
+      <br><br>Note what it cannot do: at rest the wing has no circulation, so these ports are
+      <b>useless in hover</b>. That is the exhaust vane's job, and the two hand over as speed builds.</div>
+  </div>
+</div>
+
+<div id="main"><div id="view"></div><div id="hud">drag orbit &middot; scroll zoom</div></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
+
+const TAU = Math.PI*2;
+const clamp = (v,a,b)=>v<a?a:v>b?b:v;
+const RHO = 1.204;
+
+const P = {
+    dp: 1756, balance: 1.35, vAir: 18,
+    massG: 66, span: 500, chord: 180, cgBelow: 96,
+    tc: 17.5,                                           // max half-thickness, % of local chord
+    leFull: 74,                                         // LE bluntness, 0 = knife edge, 100 = round nose
+    n: 2, portOpen: 100, ccGain: 22,
+    annot: false,                                       // force arrows + CG marker: analysis, not parts
+    motorLen: 74,                                       // blue annulus → end of the exhaust cone
+    motorPos: 90,                                       // + moves the whole motor AFT of the root TE
+    motorDrop: 31,                                      // engine axis BELOW the root centreline — belly pod
+    tailLen: 110, tailW: 22, tailDef: 8, tailAz: 0,
+    // What is drawn. Every part of the airframe can be hidden independently, so an assembly can be
+    // inspected the way it is built: skin off to see the passages, passages off to see the collar.
+    show: { wing: true, ports: true, duct: true, floor: true, collar: true, nacelle: true,
+            motor: true, tail: true },
+    // CROSS-SECTION. Half view drops one wing (the craft is a mirror pair, so one wing is the whole story);
+    // a cut plane then slices whatever is left. `at` is in MODEL mm along the chosen axis.
+    cut: { half: false, halfFlip: false, axis: 'off', at: 55, flip: false },
+    // GATE EDITS. Keyed "<duct id>|<gate index>" → the gate's four corners as absolute mm. Present only for
+    // gates the user has actually moved; everything else stays derived, so a nudge here does not freeze the
+    // rest of the routing.
+    gateEdits: {},
+    // GATES DROPPED BY HAND, keyed "<duct id>" → array of original gate indices. A drop is stored against the
+    // gate's index in the fully-derived list, so deleting one never renumbers the edits on the others.
+    gateDrops: {},
+    // PLENUM BOUNDS MOVED BY HAND, keyed "<channel>|<box index>" → [ax0, ax1, t0, t1] in planform units.
+    // Only the FOOTPRINT is stored: a chamber's roof and floor always come from the wing's own loft, so a
+    // dragged bound moves in span and chord and its height simply tracks just under the skin.
+    boxEdits: {},
+    // DUCT BOUNDS DRAWN BY HAND: [{surf: 1|-1, box: [ax0, ax1, t0, t1], sector: n|null}]. Drawn by dragging
+    // on the skin from above/below (or out of a ring sector), rendered exactly like plenum chambers — the
+    // vertical extent always comes from the wing band, never from the drawing.
+    drawn: [],
+    portsTop: [], portsBot: [], ghost: false,
+};
+// FIXED by the engine this airframe wraps — kenodyne2 owns these, and they are not manta controls.
+// They were sliders until the wing rewrite made them irrelevant to the physics here; leaving them in
+// P would advertise a tunability that no longer exists.
+const ENG = {
+    r: 29,                                              // barrel radius, from kenodyne2
+    len: () => P.motorLen,                              // the barrel only — see P.motorLen
+    zRef: () => WING.zRootLE() - P.chord*0.42,          // fixed station, so growing the root chord
+    zMouth: () => ENG.zRef() - P.motorPos,              // doesn't drag the motor aft with it
+    zAft: () => ENG.zMouth() - ENG.len(),               // exhaust, aft of everything
+    yAxis: () => -P.motorDrop,                          // the whole engine rides below the centreline
+    // How much of the barrel the wing root still has to swallow. A belly pod hangs in free air, so
+    // the centre-body bulge relaxes as the motor drops out from under the skin.
+    bury: () => 1 - 0.5*Math.min(1, P.motorDrop/ENG.r)
+};
+const DEF = JSON.parse(JSON.stringify(P));
+
+// ═════════ THE MODEL ═════════
+// The intake moved from the fuselage to the WINGS, and that changes what it is. A port on a shell
+// is a pressure tap: blocking it makes a small direct force over its own area. A port on a wing
+// surface is a CIRCULATION CONTROL — it modulates the lift the wing is already making, which is a
+// multiplier, not an addend. Same air, an order of magnitude more authority.
+//
+// Three mechanisms, one port pair per station:
+//   suck on top     boundary-layer suction — delays separation, raises CLmax. Wants high AoA.
+//   blow on top     circulation control — shifts the rear stagnation point. Works at low AoA and is
+//                   far stronger; this is the blown-flap effect.
+//   top AND bottom  the two surfaces sit at different pressures on a lifting wing, so connecting
+//                   them equalises and DUMPS lift. A spoiler, and the fastest-acting of the three.
+//
+// The SIGN is not a new actuator: the stern load already decides it. Balance > 1 and the plenum is
+// sub-ambient, so an open port sucks; below 1 it is back-pressured and spills outward, so it blows.
+// Stern load picks the mechanism, station selection picks where.
+const RHO_A = 1.204;
+const WING = {
+    // ONE CONTINUOUS PLANFORM. The root chord runs aft far enough to FAIR OVER the intake mouth, so
+    // from above the craft reads as a single wing and no engine opening shows through the notch. It is
+    // derived, not a fixed fraction: move the motor and the centre-body follows to keep it covered.
+    rootChord: () => Math.max(P.chord*0.62, WING.zRootLE() - (ENG.zMouth() - 10)),
+    zRootLE: () => P.chord*0.60,                        // the wing leads
+    zRootTE: () => WING.zRootLE() - WING.rootChord(),
+    zLE: ax => WING.zRootLE() - P.chord*0.72*Math.pow(ax, 1.15),
+    // Root notch, full chord by ~28% span, then the usual taper to the tip.
+    chord: ax => WING.rootChord() + (P.chord*1.02 - WING.rootChord())*Math.min(1, ax/0.28)
+                 - P.chord*0.42*Math.pow(ax, 1.9),
+    gull: ax => -(P.span/2)*0.115*Math.sin(Math.PI*Math.min(1, ax*0.80)),
+    thick: ax => Math.max(1.1, WING.chord(ax)*(P.tc/100)
+                 + ENG.r*1.05*ENG.bury()*Math.pow(Math.max(0, 1 - ax/0.62), 1.5)),
+    // Nose exponent: how fast the loft climbs to full thickness off the LE. Small = blunt/round,
+    // large = knife edge. 74% fullness reproduces the 0.62 this file was drawn with.
+    noseExp: () => 1.25 - 0.0085*P.leFull,
+    // ── 2 · THE SKIN SURFACE ITSELF ──
+    // Lofted offset at chordwise fraction t. The port strips were placed against MAXIMUM half-thickness
+    // while drawn at 7% chord, where the loft has only reached 64% of it — so they hung up to 2.5 mm
+    // off the leading edge instead of being recessed into it. Third defect in this file from a
+    // duplicated profile expression, so it lives here and both callers use it.
+    skinOff: (ax, t) => WING.thick(ax)*0.5*Math.pow(Math.sin(Math.PI*Math.pow(t, WING.noseExp())), 0.78),
+    xRoot: () => ENG.r*1.02,                            // the band IS the leading edge: root to tip
+    xTip: () => P.span*0.47,                            // ...out to 94% semispan, off the thin tip only
+    bandW: () => WING.xTip() - WING.xRoot(),
+    // Chordwise extent of the slot, as a fraction of local chord. Sharp-edged on purpose: a smooth
+    // dimple is not a slot, and the loft resolution below is set to hold this edge.
+    // Chordwise sample positions, clustered at the LE. Shared by the skin loft and the slot, so the
+    // band can be snapped to real rows rather than falling between them.
+    tRows: 34,
+    tAt: j => Math.pow(j/WING.tRows, 1.9),              // dense near t=0, sparse aft
+    // Slot lips, SNAPPED to sample rows: [row 3, row 8] of 34 → ~0.008..0.055 of chord, four rows of
+    // floor between them, so the recess has a floor and two walls.
+    jSlot: [3, 8],
+    tSlot: [Math.pow(3/34, 1.9), Math.pow(8/34, 1.9)],
+    slotDepth: () => 3.2,                               // deep enough to read, and to duct through
+    // The recess floor's offset from the camber line at (ax, t) — EXACTLY the expression the skin loft
+    // uses, clamp for clamp. Anything that has to meet the floor (the mouth box) reads it from here, so
+    // there is one definition of where that surface is.
+    slotFloorOff: (ax, t) => Math.max(0.35, WING.skinOff(ax, t)
+                             - Math.min(WING.slotDepth(), WING.skinOff(ax, t)*0.8)),
+    // Local leading-edge sweep, so slots, floors and flaps all lie ALONG the edge.
+    sweepAt: ax => Math.atan2(P.chord*0.72*1.15*Math.pow(Math.max(1e-4, ax), 0.15), P.span/2),
+    // Which station a spanwise position belongs to, or -1 if it is off the ported band.
+    stationAt: (ax, N) => {
+        const S = P.span/2, x0 = WING.xRoot(), wSt = WING.bandW()/N;
+        const k = Math.floor((ax*S - x0)/wSt);
+        return (k < 0 || k >= N) ? -1 : k;
+    },
+    // Every port location is recessed whether the flap is open or shut — the slot is geometry, the
+    // flap position is state. That keeps the exported skin independent of the control setting.
+    recess: (ax, t, N) => {
+        if (t < WING.tSlot[0] - 1e-9 || t > WING.tSlot[1] + 1e-9) return 0;   // from the LE, so it follows the sweep
+        const k = WING.stationAt(ax, N);
+        if (k < 0) return 0;
+        const S = P.span/2, x0 = WING.xRoot(), wSt = WING.bandW()/N;
+        const f = (ax*S - x0)/wSt - k;                   // 0..1 across the station
+        if (f < 0.06 || f > 0.94) return 0;              // leave a rib between neighbouring slots
+        // Never cut past the local skin: on a thin or sharp-nosed section the full 3.2 mm would punch
+        // through the profile, so the slot keeps a floor at 20% of the local half-thickness.
+        return Math.min(WING.slotDepth(), WING.skinOff(ax, t)*0.8);
+    },
+};
+const HULL = { zNose: () => WING.zRootLE(), zExhaust: () => ENG.zAft() };
+// Where the secondary air actually goes: spanwise inboard through the wing, to the engine's
+// inter-rotor volume at mid-body. The tap has to sit BEHIND the crown and AHEAD of the stern screw —
+// same placement as kenodyne2's side slot, which is what this plenum is.
+const DUCT = {
+    zTap: () => ENG.zMouth() - ENG.len()*0.45,          // mid-barrel: well clear of the intake mouth,
+    rIn: () => ENG.r + 0.8,                             // so nothing crowds the air going in
+    rOut: () => ENG.r + 10.5,                           // outside of the mount collar
+    rMid: () => (DUCT.rIn() + DUCT.rOut())/2,
+    half: () => 9,                                      // half the collar's axial length
+    rFair: () => DUCT.rOut() + 4,                       // the nacelle fairing's outer radius
+    // The upper limit of anything that hangs off the engine: the wing's own upper skin. A belly pod is
+    // allowed to bulge downward as far as it must, but it may never break the top surface — from above the
+    // craft is one wing. Returns +Infinity where there is no wing overhead.
+    yCap: (x, z) => {
+        const S = P.span/2, ax = Math.min(0.98, Math.abs(x)/S);
+        const t = (WING.zLE(ax) - z)/WING.chord(ax);
+        if (t < 0 || t > 1) return Infinity;
+        const so = WING.skinOff(ax, t);
+        // Only where the wing is a SUBSTANTIAL body. Near the trailing edge it tapers to a fraction of a
+        // millimetre, and a nacelle is supposed to fair over that sliver, not duck under it — capping
+        // against a 0.3 mm trailing edge would pinch the pod shut for no structural reason.
+        if (so < 7) return Infinity;
+        return WING.gull(ax) + so - 0.4;
+    },
+    rDive: () => DUCT.rOut() + 2,                       // where a run may leave the skin: always well
+                                                        // inside the fairing, so it cannot graze its rim
+    tube: 4.6,
+    rMan: () => ENG.r + 2.4,
+    // SECTOR LAYOUT — the ring is divided into EIGHT equal 45° sectors, one per port, walked from the top:
+    // 90°..45° is sector 1, 45°..0° is 2, 0°..−45° is 3, −45°..−90° is 4, and the four on the port side
+    // mirror them. So 1 and 2 sit above the ring's horizontal midplane and take the two upper-surface runs;
+    // 3 and 4 sit below it and take the two lower-surface runs. Within a pair the outboard station takes the
+    // sector further from top dead centre. The webs stand on that midplane, which is what makes the upper and
+    // lower halves two separate plenums.
+    //
+    // A sector is (90°/N) wide, so with two stations per surface it is a full 45° — half the ring's quadrant.
+    // Packing them into a narrower band, as this did, halved every port for no reason.
+    azOf: (side, i, N, sgn) => {
+        const step = (Math.PI/2)/N;
+        const a0 = Math.PI/2 - (i + 0.5)*step;
+        const a = side > 0 ? a0 : Math.PI - a0;
+        return sgn > 0 ? a : -a;
+    },
+    // The rib between neighbouring sectors is the WALL between two passages that must never merge, so it is
+    // sized as a wall: 0.86 of the sector leaves ~3.4 mm at the port's radius. At 0.94 it was 1.5 mm — which
+    // is what showed up as the upper and lower groups "passing 1.5 mm apart": not a routing failure, the rib
+    // itself, and too thin to survive slicing as two separate voids.
+    sectorHalf: N => ((Math.PI/2)/N)*0.5*0.86,           // half-angle of one sector, less its rib
+};
+// Lift increment for one station. ctx carries what the whole wing shares: dynamic pressure, the
+// clean-wing CL, the jet the plenum can make, and which way it is breathing.
+function dClOf(s, ctx){
+    const cmu = (ctx.q > 1e-6 && s.area > 1e-9) ? (RHO_A*ctx.vJet*ctx.vJet*ctx.portA)/(ctx.q*s.area) : 0;
+    let dCl = 0;
+    if (s.top && s.bot)      dCl = -ctx.clBase*0.75;                       // spoiler: surfaces shorted
+    // LE slots act on the whole chord downstream, so both mechanisms get the full-chord factor a
+    // mid-chord slot could not claim: suction holds attachment from the front, and blowing sets the
+    // circulation of the entire section rather than trimming its tail.
+    else if (s.top)          dCl = ctx.sucking ? ctx.clBase*Math.min(0.55, 2.4*cmu)   // BLC from the front
+                                               : Math.min(2.2, P.ccGain*cmu);          // blown CC, strong
+    else if (s.bot)          dCl = ctx.sucking ? -ctx.clBase*Math.min(0.48, 2.1*cmu)
+                                               : -Math.min(1.8, P.ccGain*cmu)*0.8;
+    return { dCl, cmu };
+}
+function solve(){
+    const N = P.n;                                   // stations per surface, per side
+    const S = P.span/2, C = P.chord;
+    const q = 0.5*RHO_A*P.vAir*P.vAir;               // dynamic pressure, Pa
+
+    // Plenum state. drive > 0 sucks, drive < 0 blows; the magnitude is what the stern can move.
+    const drive = P.balance - 1;
+    const gate = Math.sign(drive)*Math.abs(drive)/(Math.abs(drive) + 0.35);
+    const dpPl = P.dp*Math.abs(gate);                // plenum differential available, Pa
+    const sucking = gate > 0;
+
+    // Stations run root→tip on each side. Area per station is the local chord times the strip width.
+    const st = [];
+    for (let side = -1; side <= 1; side += 2){
+        const x0 = WING.xRoot(), wSt = WING.bandW()/N;   // inboard band only — see WING.xTip
+        for (let i = 0; i < N; i++){
+            const fm = (x0 + wSt*(i + 0.5))/S;
+            const c = WING.chord(fm);
+            const area = c*wSt*1e-6;                 // m²
+            const zLEs = WING.zLE(fm);
+            st.push({ side, i, fm, x: side*S*fm, area, wSt, zAC: zLEs - 0.25*c,
+                      ax0: (x0 + wSt*i)/S, ax1: (x0 + wSt*(i + 1))/S,
+                      top: P.portsTop.includes(side*100 + i),
+                      bot: P.portsBot.includes(side*100 + i) });
+        }
+    }
+
+    // Baseline lift: whatever the wing needs to carry itself at this speed, spread by strip area.
+    const aTot = st.reduce((a,s)=>a + s.area, 0);
+    const clBase = q > 1e-6 ? (P.massG*9.81e-3)/(q*Math.max(1e-9, aTot)) : 0;
+
+    // Blowing coefficient: the momentum the plenum can put through a port, relative to the strip's
+    // own dynamic pressure. This is the standard Cmu that circulation control scales with.
+    // Slot area is its REAL footprint: chordwise extent × station width, not a 10% placeholder.
+    const portA = (P.chord*(WING.tSlot[1] - WING.tSlot[0]))*(WING.bandW()/N)*1e-6*(P.portOpen/100);
+    const vJet = Math.sqrt(2*dpPl/RHO_A);
+    let dLtot = 0, mRoll = 0, mPitch = 0, dCLmaxUsed = 0;
+    const ctx = { q, clBase, vJet, sucking, portA };
+    // MEASURED FROM THE NOSE, because that is what the control is called. It differenced against the
+    // slot plane while the label said "aft of nose" — 83 mm apart, which put the stated CG inside the
+    // intake and made the neutral point unreachable by reading the slider.
+    const zNose = HULL.zNose();
+    const zCG = zNose - P.cgBelow;
+    for (const s of st){
+        const { dCl } = dClOf(s, ctx);
+        dCLmaxUsed = Math.max(dCLmaxUsed, Math.abs(dCl));
+        const dL = dCl*q*s.area;                     // N on this strip
+        dLtot += dL;
+        mRoll += dL*(s.x*1e-3);                      // N·m about the roll axis
+        // + is nose-up: lift ahead of the CG pitches the nose up.
+        mPitch += dL*((s.zAC - zCG)*1e-3);
+    }
+    // ── TAIL ──
+    const vEx = Math.sqrt(2*P.dp/RHO_A);                 // exhaust velocity from the core depression
+    const rJet = ENG.r*0.54;
+    const mdot = RHO_A*Math.PI*Math.pow(rJet*1e-3, 2)*vEx;
+    const thrust = mdot*vEx;                             // N, what the jet carries
+    // Only the part of the jet the tail actually spans can be turned.
+    // A tapered blade only presents its mean width to the jet, not its root width.
+    const grab = clamp(P.tailW*0.62/(2*rJet), 0, 1);
+    const dRad = P.tailDef*Math.PI/180, phi = P.tailAz*Math.PI/180;
+    const Ft = thrust*Math.sin(dRad)*grab;
+    // Reaction on the craft opposes the direction the jet was pushed.
+    const fTy = -Ft*Math.cos(phi), fTx = -Ft*Math.sin(phi);
+    const zTailCP = ENG.zAft() - P.tailLen*0.45;
+    const m = P.massG*1e-3;
+    const I = m*(Math.pow(P.span*1e-3, 2) + Math.pow(P.chord*1e-3, 2))/12;
+    // Pitch inertia is about the spanwise axis, so span drops out and body length enters instead.
+    const Ip = m*(Math.pow(C*1.18e-3, 2) + Math.pow(C*1e-3, 2))/12;
+    // Same sign convention the wing uses: + pitch is nose-up, + yaw is nose to starboard.
+    const MpT = fTy*((zTailCP - zCG)*1e-3);
+    const MyT = fTx*((zTailCP - zCG)*1e-3);
+    const Iy = m*(Math.pow(P.span*1e-3, 2) + Math.pow((P.chord + P.tailLen)*1e-3, 2))/12;
+    return { N, st, q, clBase, dpPl, vJet, sucking, gate, zCG, zNose, ctx,
+             vEx, thrust, grab, Ft, fTx, fTy, zTailCP, MpT, MyT, Iy,
+             alphaY: Iy > 1e-12 ? MyT/Iy : 0,
+             alphaPT: Ip > 1e-12 ? (mPitch + MpT)/Ip : 0,
+             dL: dLtot, M: mRoll, I, Mp: mPitch, Ip,
+             alphaP: Ip > 1e-12 ? mPitch/Ip : 0,
+             alpha: I > 1e-12 ? mRoll/I : 0,
+             lat: dLtot/(m*9.81),
+             dCLmaxUsed, cmuRef: st.length ? (q > 1e-6 ? (RHO_A*vJet*vJet*portA)/(q*st[0].area) : 0) : 0 };
+}
+
+// ═════════ readout ═════════
+function report(S){
+    const f = (x, d) => isFinite(x) ? x.toFixed(d === undefined ? 1 : d) : '—';
+    const row = (a, b, c) => '<div class="r"><span>' + a + '</span><b' + (c ? ' style="color:' + c + '"' : '') + '>' + b + '</b></div>';
+    let h = '';
+    h += row('plenum', (S.gate > 0 ? 'SUCKING ' : S.gate < 0 ? 'BLOWING ' : 'shut ') + f(S.dpPl, 0) + ' Pa',
+             Math.abs(S.gate) < 0.02 ? 'var(--warn)' : 'var(--accent)');
+    h += row('jet velocity', f(S.vJet) + ' m/s · C\u03bc ' + f(S.cmuRef, 3), 'var(--dim)');
+    h += row('cruise CL', f(S.clBase, 3) + ' at ' + f(P.vAir) + ' m/s', 'var(--dim)');
+    h += row('peak \u0394CL', f(S.dCLmaxUsed, 2) + ' on a station',
+             S.dCLmaxUsed > 0.02 ? 'var(--green)' : 'var(--dim)');
+    h += row('net lift change', (S.dL >= 0 ? '+' : '') + f(S.dL/9.81e-3, 1) + ' gf',
+             Math.abs(S.dL) > 1e-4 ? 'var(--green)' : 'var(--dim)');
+    h += row('roll moment', f(S.M*1000, 1) + ' mN·m', Math.abs(S.M) > 1e-5 ? 'var(--green)' : 'var(--dim)');
+    h += row('roll accel', f(S.alpha*180/Math.PI, 0) + ' °/s²');
+    h += row('\u2514 to 30° roll', Math.abs(S.alpha) > 1e-6
+        ? f(Math.sqrt(2*(30*Math.PI/180)/Math.abs(S.alpha)), 2) + ' s' : '—');
+    h += row('pitch moment', (S.Mp >= 0 ? '+' : '') + f(S.Mp*1000, 1) + ' mN·m '
+             + (Math.abs(S.Mp) < 1e-6 ? '' : S.Mp > 0 ? 'nose UP' : 'nose DOWN'),
+             Math.abs(S.Mp) > 1e-5 ? 'var(--warn)' : 'var(--dim)');
+    h += row('pitch accel', f(S.alphaP*180/Math.PI, 0) + ' °/s²', 'var(--dim)');
+    h += '<div class="r" style="border-top:1px solid var(--bord);padding-top:3px;margin-top:4px">'
+       + '<span>TAIL vane</span><b>' + f(P.tailDef, 0) + '° at ' + f(P.tailAz, 0) + '° az</b></div>';
+    h += row('jet · thrust', f(S.vEx, 0) + ' m/s · ' + f(S.thrust/9.81e-3, 0) + ' gf', 'var(--dim)');
+    h += row('vane force', f(S.Ft/9.81e-3, 1) + ' gf (spans ' + f(100*S.grab, 0) + '% of the jet)', 'var(--accent)');
+    h += row('\u2514 pitch', (S.MpT >= 0 ? '+' : '') + f(S.MpT*1000, 1) + ' mN·m '
+             + (Math.abs(S.MpT) < 1e-6 ? '' : S.MpT > 0 ? 'nose UP' : 'nose DOWN'), 'var(--green)');
+    h += row('\u2514 yaw', (S.MyT >= 0 ? '+' : '') + f(S.MyT*1000, 1) + ' mN·m '
+             + (Math.abs(S.MyT) < 1e-6 ? '' : S.MyT > 0 ? 'nose to stbd' : 'nose to port'), 'var(--green)');
+    h += row('pitch, wing + tail', (S.Mp + S.MpT >= 0 ? '+' : '') + f((S.Mp + S.MpT)*1000, 1) + ' mN·m');
+    document.getElementById('out').innerHTML = h;
+
+    const M = [];
+    const add = (ok, t) => M.push({ ok, t });
+    add(Math.abs(S.gate) > 0.02, Math.abs(S.gate) > 0.02
+        ? 'plenum is ' + (S.sucking ? 'sub-ambient (balance > 1) — ports SUCK: boundary-layer control, bounded by how much separation there is to prevent'
+            : 'pressurised (balance < 1) — ports BLOW: circulation control, the strong mode')
+        : 'balance \u2248 1: the plenum is neither sucking nor blowing, so the ports do nothing whichever you open');
+    const anyPort = P.portsTop.length + P.portsBot.length > 0;
+    add(!anyPort || Math.abs(S.dL) > 1e-9 || P.vAir < 0.5, anyPort
+        ? P.portsTop.length + ' top and ' + P.portsBot.length + ' bottom ports open'
+        : 'no ports open — clean wing, zero increment by construction');
+    // A symmetric pattern must roll not at all: the null case a sign error cannot survive.
+    if (anyPort){
+        let sym = true;
+        for (const s of S.st){
+            const mate = S.st.find(o => o.side === -s.side && o.i === s.i);
+            if (!mate || mate.top !== s.top || mate.bot !== s.bot){ sym = false; break; }
+        }
+        if (sym) add(Math.abs(S.M) < 1e-9, Math.abs(S.M) < 1e-9
+            ? 'symmetric pattern \u2192 zero roll, pure lift change (this is the null case)'
+            : 'symmetric pattern but roll is ' + f(S.M*1000, 3) + ' mN·m — the spanwise sum is not balanced');
+        else {
+            // direction: more lift on +x must roll toward \u2212x
+            let lx = 0;
+            for (const s of S.st) if (s.top || s.bot) lx += s.side;
+            if (lx !== 0) add(true, 'asymmetric: ' + (lx > 0 ? 'starboard' : 'port') + '-heavy pattern, roll moment '
+                + (S.M > 0 ? '+' : '') + f(S.M*1000, 1) + ' mN·m');
+        }
+    }
+    add(P.vAir > 1, P.vAir > 1
+        ? 'at ' + f(P.vAir) + ' m/s the wing has circulation to modulate'
+        : 'AT REST the wing makes no lift, so there is nothing to control — the ports are useless in hover');
+    // The handover is the point of having two systems: wing authority goes as q, the tail does not.
+    if (Math.abs(S.MpT) > 1e-9 || Math.abs(S.Mp) > 1e-9){
+        const wingP = Math.abs(S.Mp), tailP = Math.abs(S.MpT);
+        add(true, tailP > wingP
+            ? 'TAIL dominates pitch here (' + f(tailP*1000, 1) + ' vs ' + f(wingP*1000, 1)
+              + ' mN·m) — it turns jet momentum, which does not care about airspeed'
+            : 'WING dominates pitch here (' + f(wingP*1000, 1) + ' vs ' + f(tailP*1000, 1)
+              + ' mN·m) — circulation control scales with q², so it takes over as speed builds');
+    }
+    add(P.tailDef < 22, P.tailDef < 22
+        ? 'vane at ' + f(P.tailDef, 0) + '° — attached flow, so sin\u03b4 is a fair model'
+        : 'vane at ' + f(P.tailDef, 0) + '° will be stalled; past roughly 20° a flat vane sheds and the force collapses instead of growing');
+    add(S.dCLmaxUsed < 2.0, S.dCLmaxUsed < 2.0
+        ? 'peak \u0394CL ' + f(S.dCLmaxUsed, 2) + ' — within what blown circulation control achieves'
+        : 'peak \u0394CL ' + f(S.dCLmaxUsed, 2) + ' is beyond credible; ccGain is a free coefficient, not a measurement');
+    document.getElementById('msg').innerHTML = M.map(m =>
+        '<div class="' + (m.ok ? 'p' : 'f') + '">' + (m.ok ? '✓ ' : '✗ ') + m.t + '</div>').join('');
+}
+
+// ═════════ spanwise lift map ═════════
+// An azimuthal rose made sense for a band around a fuselage. For a wing the meaningful picture is
+// lift per unit span, so the chart follows the physics rather than the other way round.
+function rose(S){
+    const c = document.getElementById('rose');
+    const w = c.clientWidth || 300, hh = c.clientHeight || 150;
+    if (c.width !== w || c.height !== hh){ c.width = w; c.height = hh; }
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, w, hh); g.fillStyle = '#0a0a16'; g.fillRect(0, 0, w, hh);
+    const mid = hh*0.62, pad = 10;
+    g.strokeStyle = '#242438'; g.beginPath(); g.moveTo(pad, mid); g.lineTo(w - pad, mid); g.stroke();
+    const base = S.clBase*S.q*(S.st[0] ? S.st[0].area : 0);
+    let peak = Math.max(1e-9, base);
+    const val = [];
+    for (const s of S.st){
+        const { dCl } = dClOf(s, S.ctx);         // same law the solver used, not a copy of it
+        const L = (S.clBase + dCl)*S.q*s.area;
+        val.push({ x: s.x, L, ported: s.top || s.bot, spoil: s.top && s.bot });
+        peak = Math.max(peak, Math.abs(L));
+    }
+    const S2 = P.span/2, X = x => pad + (x + S2)/(2*S2)*(w - 2*pad);
+    const bw = (w - 2*pad)/(2*S.N) - 2;
+    for (const v of val){
+        const h = (v.L/peak)*(mid - 12);
+        g.fillStyle = v.spoil ? 'rgba(255,84,69,.62)' : v.ported ? 'rgba(90,212,106,.62)' : 'rgba(89,199,255,.34)';
+        g.fillRect(X(v.x) - bw/2, mid - h, bw, h);
+        g.strokeStyle = v.spoil ? '#ff5445' : v.ported ? '#5ad46a' : '#2f6d8c';
+        g.strokeRect(X(v.x) - bw/2, mid - h, bw, h);
+    }
+    // clean-wing reference line
+    const hb = (base/peak)*(mid - 12);
+    g.strokeStyle = '#59c7ff'; g.setLineDash([3,3]);
+    g.beginPath(); g.moveTo(pad, mid - hb); g.lineTo(w - pad, mid - hb); g.stroke(); g.setLineDash([]);
+    g.fillStyle = '#55556a'; g.font = '9px ui-monospace,monospace';
+    g.fillText('port', pad, hh - 4); g.fillText('stbd', w - pad - 24, hh - 4);
+    g.fillText('lift per station · dashed = clean wing', pad, 11);
+}
+
+// ═════════ 3-D ═════════
+const host = document.getElementById('view');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0d0d1a);
+const cam = new THREE.PerspectiveCamera(42, 1, 1, 4000);
+cam.up.set(0, 0, 1); cam.position.set(340, 430, 220);
+const rend = new THREE.WebGLRenderer({ antialias: true });
+rend.setPixelRatio(Math.min(devicePixelRatio, 2));
+rend.localClippingEnabled = true;
+host.appendChild(rend.domElement);
+const ctrl = new OrbitControls(cam, rend.domElement);
+ctrl.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x141420, 1.05));
+const dl = new THREE.DirectionalLight(0xffffff, 1.1); dl.position.set(200, -300, 400); scene.add(dl);
+const grid = new THREE.GridHelper(800, 16, 0x243, 0x1a1a2c); grid.rotation.x = Math.PI/2; scene.add(grid);
+
+let group = null;
+// EXACT ACCOUNTING. One record per passage, filled as the geometry is generated — not measured afterwards
+// off the mesh. Every number here is the number the loft actually used, so the table and the model cannot
+// disagree. Beginning (the slot mouth) → joint (the aperture rectangle) → termination (the ring sector).
+let BOUNDS = [];
+
+// Parametric skin rather than an extruded outline: the reference wing droops from the root, picks
+// up again toward the tip, sweeps hard and tapers to about a third of root chord. None of that is
+// expressible as a constant-thickness extrusion of a flat shape.
+function wingGeom(){
+    const S = P.span/2, N = 120, M = WING.tRows;
+    const V = [], I = [];
+    const gull = WING.gull, chordA = WING.chord, zLE = WING.zLE, thickA = WING.thick;
+    for (const side of [1, -1]){
+        for (let i = 0; i <= N; i++){
+            const u = -1 + 2*i/N, ax = Math.abs(u), x = u*S;
+            const c = chordA(ax), z0 = zLE(ax), y0 = gull(ax), th = thickA(ax);
+            for (let j = 0; j <= M; j++){
+                const t = WING.tAt(j);                   // clustered at the LE — see WING.tAt
+                const rec = WING.recess(ax, t, P.n);
+                V.push(x, y0 + side*Math.max(0.35, WING.skinOff(ax, t) - rec), z0 - c*t);
+            }
+        }
+    }
+    const per = (N + 1)*(M + 1);
+    const quad = (a, b, c, d) => I.push(a, b, c, a, c, d);
+    for (let i = 0; i < N; i++) for (let j = 0; j < M; j++){
+        const a = i*(M + 1) + j, b = a + M + 1;
+        quad(a, b, b + 1, a + 1);
+        quad(per + a, per + a + 1, per + b + 1, per + b);
+    }
+    for (let i = 0; i < N; i++){                       // leading and trailing edges
+        const t0 = i*(M + 1), t1 = (i + 1)*(M + 1);
+        quad(t0, per + t0, per + t1, t1);
+        quad(t1 + M, per + t1 + M, per + t0 + M, t0 + M);
+    }
+    for (const i of [0, N]) for (let j = 0; j < M; j++){   // tip closures
+        const a = i*(M + 1) + j;
+        if (i === 0) quad(a, a + 1, per + a + 1, per + a);
+        else quad(a + 1, a, per + a, per + a + 1);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(V, 3));
+    g.setIndex(I); g.computeVertexNormals();
+    return g;
+}
+
+// ───── THE FLOOR, AND THE PLENUMS IT DIVIDES ─────
+//
+// The wing is bisected on its camber surface, leading edge to trailing edge, full span. Above that floor is
+// the upper plenum, below it the lower one, and each intake owns a WALLED CHAMBER inside its half. That is
+// the whole architecture: no channel is routed anywhere, because a chamber cannot wander — it is bounded by
+// the skin above, the floor below, and walls on all four sides.
+//
+// What this replaces was a spline through a list of rectangles. Every failure of the last several rounds —
+// self-intersection, sections crushed to a sliver, neighbours 0.8 mm apart, a solid with negative volume —
+// was a symptom of asking a curve to stay inside a space it had no knowledge of. A chamber IS its bounds.
+
+// The half-thickness of the floor plate at a point: it is what keeps the two plenums two systems.
+const floorHalf = (ax, t) => Math.max(1.0, 0.12*WING.skinOff(ax, t));
+// The underside of the skin, less a print wall — and less the slot recess where the recess has already
+// taken that depth out of the skin.
+const roofAt = (ax, t) => Math.max(0.2, WING.skinOff(ax, t) - Math.max(1.1, WING.recess(ax, t, P.n))) - 0.12;
+
+// A WALLED CHAMBER over a span × chord rectangle of the wing. Roof and floor come from the wing's own loft,
+// so the chamber fills the hollow it owns exactly; the four walls close it. The whole solid is one grid —
+// there is nowhere for it to fold, cross itself, or leave the wing.
+function plenumBox(sgnX, ax0, ax1, t0, t1, sgn, NX, NZ){
+    const S = P.span/2;
+    NX = NX || 4; NZ = NZ || 6;
+    const V = [], I = [];
+    const RW = NZ + 1, PLANE = (NX + 1)*RW;
+    for (let side = 0; side < 2; side++){
+        for (let i = 0; i <= NX; i++){
+            const ax = Math.max(0.004, Math.min(0.985, ax0 + (ax1 - ax0)*i/NX));
+            const c = WING.chord(ax), zL = WING.zLE(ax), g = WING.gull(ax);
+            for (let j = 0; j <= RW - 1; j++){
+                const t = t0 + (t1 - t0)*j/NZ;
+                const flo = floorHalf(ax, t);
+                // Never inverted: where the wing has closed to less than a usable chamber the roof is held a
+                // fixed sliver above the floor rather than allowed to pass through it.
+                const rf = Math.max(flo + 0.8, roofAt(ax, t));
+                V.push(sgnX*S*ax, g + sgn*(side === 0 ? rf : flo), zL - c*t);
+            }
+        }
+    }
+    const at = (side, i, j) => side*PLANE + i*RW + j;
+    for (let i = 0; i < NX; i++) for (let j = 0; j < NZ; j++){
+        const a = at(0, i, j), b = at(0, i + 1, j), c2 = at(0, i + 1, j + 1), d = at(0, i, j + 1);
+        I.push(a, b, c2, a, c2, d);
+        const e = at(1, i, j), f = at(1, i + 1, j), g2 = at(1, i + 1, j + 1), hh = at(1, i, j + 1);
+        I.push(e, g2, f, e, hh, g2);
+    }
+    for (let i = 0; i < NX; i++){                       // fore and aft walls
+        I.push(at(0, i, 0), at(1, i, 0), at(1, i + 1, 0));
+        I.push(at(0, i, 0), at(1, i + 1, 0), at(0, i + 1, 0));
+        I.push(at(0, i, NZ), at(0, i + 1, NZ), at(1, i + 1, NZ));
+        I.push(at(0, i, NZ), at(1, i + 1, NZ), at(1, i, NZ));
+    }
+    for (let j = 0; j < NZ; j++){                       // inboard and outboard walls
+        I.push(at(0, 0, j), at(0, 0, j + 1), at(1, 0, j + 1));
+        I.push(at(0, 0, j), at(1, 0, j + 1), at(1, 0, j));
+        I.push(at(0, NX, j), at(1, NX, j), at(1, NX, j + 1));
+        I.push(at(0, NX, j), at(1, NX, j + 1), at(0, NX, j + 1));
+    }
+    if (sgn < 0) for (let i = 0; i < I.length; i += 3){ const s2 = I[i + 1]; I[i + 1] = I[i + 2]; I[i + 2] = s2; }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(V, 3));
+    geo.setIndex(I); geo.computeVertexNormals();
+    geo.userData = { plenum: true, ax: [ax0, ax1], t: [t0, t1], sgn,
+                     points: V.length/3, tris: I.length/3 };
+    return geo;
+}
+
+// THE WING BAND — the one statement of where a channel may exist inside the wing. Upper surface: between
+// just-under-the-top-skin and just-above-the-floor plate. Lower surface: the same mirrored — between
+// just-above-the-under-skin and just-under-the-plate. Returns the clamped Y, or null where the wing is not
+// the container (outside the planform, or too thin to hold anything). Every consumer — the drag tool, the
+// stored-edit apply, the loft backstop — calls THIS, so the rule cannot drift between paths.
+const wingBand = (sgn, x, y, z) => {
+    const S = P.span/2;
+    const ax = Math.min(0.98, Math.abs(x)/S);
+    const t = (WING.zLE(ax) - z)/WING.chord(ax);
+    if (t < 0.01 || t > 0.99) return null;
+    const so = WING.skinOff(ax, t);
+    if (so < 3) return null;
+    const g = WING.gull(ax);
+    const fl = floorHalf(ax, t);
+    const rf = Math.max(fl + 0.4, roofAt(ax, t));
+    const yT = g + sgn*rf, yB = g + sgn*fl;
+    const lo = Math.min(yT, yB), hi = Math.max(yT, yB);
+    return Math.max(lo, Math.min(hi, y));
+};
+
+// A DIVIDING WALL, drawn as a wall. The chambers are separated by real plates standing between the floor and
+// the skin — one spanwise rib between the two stations, one chordwise wall closing the inboard chamber's aft
+// end. These are the bounds; the chambers are simply what is left between them.
+function wallPlate(sSign, p0, p1, sgn, thick){
+    const S = P.span/2, N = 10, V = [], I = [];
+    const half = (thick || 1.6)/2;
+    // The wall's own in-plane direction, so its thickness is measured across the wall and not along an axis.
+    const dx = (p1[0] - p0[0])*S, dz = p1[1] - p0[1];
+    const len = Math.hypot(dx, dz) || 1;
+    const nx = -dz/len, nz = dx/len;
+    const RW = 2, PLANE = (N + 1)*RW;
+    for (let side = 0; side < 2; side++){
+        const off = side === 0 ? half : -half;
+        for (let i = 0; i <= N; i++){
+            const f = i/N;
+            const ax = Math.max(0.004, Math.min(0.985, p0[0] + (p1[0] - p0[0])*f));
+            const t = Math.max(0.01, Math.min(0.985, p0[1] + (p1[1] - p0[1])*f));
+            const g = WING.gull(ax), c = WING.chord(ax), zL = WING.zLE(ax);
+            const flo = floorHalf(ax, t), rf = Math.max(flo + 0.4, roofAt(ax, t));
+            const bx = sSign*S*ax + sSign*nx*off, bz = zL - c*t + nz*off;
+            V.push(bx, g + sgn*rf, bz);
+            V.push(bx, g + sgn*flo, bz);
+        }
+    }
+    const at = (side, i, j) => side*PLANE + i*RW + j;
+    for (let i = 0; i < N; i++){
+        I.push(at(0, i, 0), at(0, i + 1, 0), at(0, i + 1, 1));
+        I.push(at(0, i, 0), at(0, i + 1, 1), at(0, i, 1));
+        I.push(at(1, i, 0), at(1, i + 1, 1), at(1, i + 1, 0));
+        I.push(at(1, i, 0), at(1, i, 1), at(1, i + 1, 1));
+        I.push(at(0, i, 0), at(1, i, 0), at(1, i + 1, 0));
+        I.push(at(0, i, 0), at(1, i + 1, 0), at(0, i + 1, 0));
+        I.push(at(0, i, 1), at(0, i + 1, 1), at(1, i + 1, 1));
+        I.push(at(0, i, 1), at(1, i + 1, 1), at(1, i, 1));
+    }
+    for (const i of [0, N]){
+        const o = i === 0 ? 1 : 0;
+        I.push(at(o, i, 0), at(1 - o, i, 0), at(1 - o, i, 1));
+        I.push(at(o, i, 0), at(1 - o, i, 1), at(o, i, 1));
+    }
+    let sv = 0;
+    for (let i = 0; i < I.length; i += 3){
+        const a = I[i], b = I[i + 1], c = I[i + 2];
+        sv += (V[a*3]*(V[b*3 + 1]*V[c*3 + 2] - V[b*3 + 2]*V[c*3 + 1])
+             - V[a*3 + 1]*(V[b*3]*V[c*3 + 2] - V[b*3 + 2]*V[c*3])
+             + V[a*3 + 2]*(V[b*3]*V[c*3 + 1] - V[b*3 + 1]*V[c*3]))/6;
+    }
+    if (sv < 0) for (let i = 0; i < I.length; i += 3){ const s2 = I[i + 1]; I[i + 1] = I[i + 2]; I[i + 2] = s2; }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(V, 3));
+    geo.setIndex(I); geo.computeVertexNormals();
+    geo.userData = { wall: true };
+    return geo;
+}
+
+// THE FLOOR PLATE ITSELF, drawn so it can be seen and printed: the camber surface given a thickness, from
+// the leading edge to the trailing edge, across the whole span.
+function floorPlate(sgnX){
+    const S = P.span/2, NX = 16, NZ = 10, V = [], I = [];
+    const RW = NZ + 1, PLANE = (NX + 1)*RW;
+    for (let side = 0; side < 2; side++){
+        for (let i = 0; i <= NX; i++){
+            const ax = Math.max(0.002, Math.min(0.988, i/NX));
+            const c = WING.chord(ax), zL = WING.zLE(ax), g = WING.gull(ax);
+            for (let j = 0; j <= NZ; j++){
+                const t = 0.02 + 0.96*j/NZ;
+                const hf = Math.min(floorHalf(ax, t), Math.max(0.25, WING.skinOff(ax, t)*0.92));
+                V.push(sgnX*S*ax, g + (side === 0 ? hf : -hf), zL - c*t);
+            }
+        }
+    }
+    const at = (side, i, j) => side*PLANE + i*RW + j;
+    for (let i = 0; i < NX; i++) for (let j = 0; j < NZ; j++){
+        I.push(at(0, i, j), at(0, i + 1, j), at(0, i + 1, j + 1));
+        I.push(at(0, i, j), at(0, i + 1, j + 1), at(0, i, j + 1));
+        I.push(at(1, i, j), at(1, i + 1, j + 1), at(1, i + 1, j));
+        I.push(at(1, i, j), at(1, i, j + 1), at(1, i + 1, j + 1));
+    }
+    for (let i = 0; i < NX; i++){
+        I.push(at(0, i, 0), at(1, i, 0), at(1, i + 1, 0));
+        I.push(at(0, i, 0), at(1, i + 1, 0), at(0, i + 1, 0));
+        I.push(at(0, i, NZ), at(0, i + 1, NZ), at(1, i + 1, NZ));
+        I.push(at(0, i, NZ), at(1, i + 1, NZ), at(1, i, NZ));
+    }
+    for (let j = 0; j < NZ; j++){
+        I.push(at(0, NX, j), at(1, NX, j), at(1, NX, j + 1));
+        I.push(at(0, NX, j), at(1, NX, j + 1), at(0, NX, j + 1));
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(V, 3));
+    geo.setIndex(I); geo.computeVertexNormals();
+    return geo;
+}
+function loftFrames(F, NS, opt){
+    const o = opt || {}, K = 8, TAU2 = Math.PI*2;
+    const cur = new THREE.CatmullRomCurve3(F.map(f => f.c), false, 'centripetal', 0.5);
+    // CANONICALISE THE BASES. A rectangle is symmetric, so a gate's axes may legitimately be handed either
+    // way — but if consecutive gates disagree, the slerp between them turns the section a half revolution and
+    // passes through a quarter turn on the way. A 24 mm-wide section standing on end inside a 3 mm clamp band
+    // folds into a bowtie: zero cross-sectional area and a self-intersecting solid in the STL. Negating BOTH
+    // axes leaves the rectangle and the handedness untouched, so this costs nothing and removes the failure.
+    for (let i = 1; i < F.length; i++){
+        if (F[i].w.dot(F[i - 1].w) < 0){ F[i].w.negate(); F[i].h.negate(); }
+    }
+    // Frames are placed at their own arc-length fraction, so a long leg does not get the same share of the
+    // interpolation as a short one.
+    const u = [0];
+    for (let i = 1; i < F.length; i++) u.push(u[i - 1] + F[i].c.distanceTo(F[i - 1].c));
+    const L = u[u.length - 1] || 1;
+    for (let i = 0; i < u.length; i++) u[i] /= L;
+    const q = F.map(f => {
+        const n = new THREE.Vector3().crossVectors(f.w, f.h).normalize();
+        return new THREE.Quaternion().setFromRotationMatrix(
+            new THREE.Matrix4().makeBasis(f.w.clone().normalize(), f.h.clone().normalize(), n));
+    });
+    const V = [], I = [];
+    const sstep = x => { const b = Math.max(0, Math.min(1, x)); return b*b*(3 - 2*b); };
+    const ST = [];
+    for (let k = 0; k <= NS; k++){
+        const t = k/NS;
+        let i = 0;
+        while (i < u.length - 2 && t > u[i + 1]) i++;
+        const span = Math.max(1e-9, u[i + 1] - u[i]);
+        const ss = sstep((t - u[i])/span);
+        let hw = F[i].hw + (F[i + 1].hw - F[i].hw)*ss;
+        let hh = F[i].hh + (F[i + 1].hh - F[i].hh)*ss;
+        const qq = q[i].clone().slerp(q[i + 1], ss);
+        let wd = new THREE.Vector3(1, 0, 0).applyQuaternion(qq);
+        let td = new THREE.Vector3(0, 1, 0).applyQuaternion(qq);
+        const pt = cur.getPointAt(t);
+        // THE SECTION FACES THE WAY IT IS GOING. Interpolating orientation purely between gate frames is not
+        // enough: at a corner the path turns faster than the slerp, the section plane comes to contain the
+        // direction of travel, and the surface sweeps edge-on — folding through itself. (That is what made the
+        // solids come out at a third of their prism volume.) So the gates set the ROLL and the extents, and
+        // the path sets the NORMAL: the slerped width axis is re-orthogonalised against the tangent. The two
+        // mates are exempt — they must arrive exactly as stated or the joints stop matching — but the tangent
+        // there is already the gate's own normal by construction, so the seam is not a corner.
+        const edge = Math.min(t, 1 - t);
+        if (edge > 0.015){
+            const tg = cur.getTangentAt(t);
+            const wp = wd.clone().addScaledVector(tg, -wd.dot(tg));
+            if (wp.lengthSq() > 1e-8){
+                wp.normalize();
+                const hp = new THREE.Vector3().crossVectors(tg, wp).normalize();
+                const bl = Math.min(1, (edge - 0.015)/0.05);
+                wd = wd.lerp(wp, bl).normalize();
+                td = td.lerp(hp, bl).normalize();
+            }
+        }
+        ST.push({ t, hw, hh, wd, td, pt });
+    }
+    // A PASSAGE NEVER NARROWS BELOW WHAT IT CARRIES DOWNSTREAM. Sizing each station independently is not
+    // enough: just aft of the flare the section is falling from ~900 mm² toward the port's 227, and a station
+    // whose local band happens to be thin could dip well under 227 and recover — a waist in the middle of a
+    // taper, which is the crush that survives every per-station rule. Stated as a schedule instead of a set
+    // of points, the constraint is simply that area is non-increasing from mouth to port; one backward pass
+    // enforces it. Depth stays as the wing set it, so the correction is always a widening.
+    for (let k = NS - 1; k >= 0; k--){
+        const a = ST[k], b = ST[k + 1];
+        const need = 4*b.hw*b.hh;
+        if (4*a.hw*a.hh >= need) continue;
+        a.hw = Math.min(need/(4*a.hh), 26);
+    }
+    // Pass 2 — the rings, at full sampling resolution. Nothing is emitted yet.
+    const RING = [];
+    for (let k = 0; k <= NS; k++){
+        const { t, hw, hh, wd, td, pt } = ST[k];
+        const ring = [];
+        for (let j = 0; j < K; j++){
+            const ang = TAU2*j/K, ca = Math.cos(ang), sa = Math.sin(ang);
+            const m = Math.max(Math.abs(ca), Math.abs(sa));
+            const uu = hw*ca/m, vv = hh*sa/m;
+            const p = new THREE.Vector3(pt.x + wd.x*uu + td.x*vv,
+                                        pt.y + wd.y*uu + td.y*vv,
+                                        pt.z + wd.z*uu + td.z*vv);
+            if (o.wrap && t >= o.wrap.from){
+                // The ring's ports are arcs, so the last stretch wraps: width becomes angle about the engine
+                // axis, depth becomes radius. Signs come off the frame so the blend cannot invert the section.
+                // Curve the section ABOUT ITS OWN CENTRE, not about the port it is heading for. Using the
+                // port's fixed azimuth and radius made the wrap a translation as well as a bend: while the
+                // centre was still arriving, every vertex was aimed at a ring it had not reached, and the
+                // blend between the two rectangles pinched the section to 91 mm² two rings from a 226 mm²
+                // port. Taken about the running centre it is a pure bend — and since the centre does arrive
+                // at the port, the last ring still lands exactly on the sector arc.
+                const s2 = sstep((t - o.wrap.from)/(1 - o.wrap.from));
+                const azC = Math.atan2(pt.y - o.wrap.y0, pt.x);
+                const rC = Math.max(6, Math.hypot(pt.x, pt.y - o.wrap.y0));
+                const tanW = new THREE.Vector3(-Math.sin(azC), Math.cos(azC), 0);
+                const radW = new THREE.Vector3(Math.cos(azC), Math.sin(azC), 0);
+                const sU = wd.dot(tanW) < 0 ? -1 : 1, sV = td.dot(radW) < 0 ? -1 : 1;
+                const aa = azC + sU*uu/rC, rr = rC + sV*vv;
+                p.x += (rr*Math.cos(aa) - p.x)*s2;
+                p.y += (o.wrap.y0 + rr*Math.sin(aa) - p.y)*s2;
+            }
+            if (o.fitAlways) o.fitAlways(p);   // the one backstop: septum + upper roof, applied to the solid
+            ring.push(p);
+        }
+        RING.push(ring);
+    }
+    // Pass 3 — DECIMATE. Every gate keeps its own ring (they are the stated geometry), and between gates a
+    // station survives only if dropping it would move the surface further than the tolerance. Douglas–Peucker
+    // on the ring vertices themselves rather than on the centreline, so a change of section counts as much as
+    // a change of direction — and so the wrap, which moves vertices without moving the centre, is seen.
+    const tol = o.tol || 0.25;
+    const keep = new Set([0, NS]);
+    for (const uu of u) keep.add(Math.max(0, Math.min(NS, Math.round(uu*NS))));
+    const anc = [...keep].sort((a, b) => a - b);
+    const dev = (i, lo, hi) => {
+        const s = (i - lo)/(hi - lo);
+        let d = 0;
+        for (let j = 0; j < K; j++){
+            const a = RING[lo][j], b = RING[hi][j], c = RING[i][j];
+            d = Math.max(d, Math.hypot(c.x - (a.x + (b.x - a.x)*s),
+                                       c.y - (a.y + (b.y - a.y)*s),
+                                       c.z - (a.z + (b.z - a.z)*s)));
+        }
+        return d;
+    };
+    const split = (lo, hi) => {
+        if (hi - lo < 2) return;
+        let worst = -1, wi = -1;
+        for (let i = lo + 1; i < hi; i++){ const d = dev(i, lo, hi); if (d > worst){ worst = d; wi = i; } }
+        if (worst <= tol || wi < 0) return;
+        keep.add(wi); split(lo, wi); split(wi, hi);
+    };
+    for (let a = 0; a < anc.length - 1; a++) split(anc[a], anc[a + 1]);
+    const idx = [...keep].sort((a, b) => a - b);
+    for (const k of idx) for (const p of RING[k]) V.push(p.x, p.y, p.z);
+    for (let s = 0; s < idx.length - 1; s++){
+        const b = s*K, c2 = (s + 1)*K;
+        for (let j = 0; j < K; j++){ const j2 = (j + 1)%K;
+            I.push(b + j, c2 + j2, c2 + j, b + j, b + j2, c2 + j2); }
+    }
+    // Both ends stay OPEN: the aperture is closed by the vestibule, the termination by the collar boss.
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(V, 3));
+    g.setIndex(I); g.computeVertexNormals();
+    {
+        let sv = 0;
+        const tri = (a, b, c) => {
+            const ax = V[a*3], ay = V[a*3 + 1], az = V[a*3 + 2];
+            const bx = V[b*3], by = V[b*3 + 1], bz = V[b*3 + 2];
+            const cx = V[c*3], cy = V[c*3 + 1], cz = V[c*3 + 2];
+            sv += (ax*(by*cz - bz*cy) - ay*(bx*cz - bz*cx) + az*(bx*cy - by*cx))/6;
+        };
+        for (let i = 0; i < I.length; i += 3) tri(I[i], I[i + 1], I[i + 2]);
+        const e = (idx.length - 1)*K;
+        for (let j = 1; j < K - 1; j++){ tri(0, j, j + 1); tri(e, e + j + 1, e + j); }
+        if (sv < 0) for (let i = 0; i < I.length; i += 3){
+            const s2 = I[i + 1]; I[i + 1] = I[i + 2]; I[i + 2] = s2;
+        }
+        g.setIndex(I); g.computeVertexNormals();
+    }
+    g.userData = { K, stations: idx.length, sampled: NS + 1, tolMm: tol };
+    return g;
+}
+
+// One passage's complete dimensional record. Corners are given in the order they are generated, so the
+// aperture's four points are literally the four the flare is built from.
+function ductBounds(a){
+    const ud = (a.runGeo && a.runGeo.userData) || {};
+    const S = P.span/2, K = ud.K || 8, NR = (ud.stations || 1) - 1;
+    const v3 = v => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
+    // termination: the ring sector's four corners, at the collar face
+    const term = [[a.rIn, -1], [a.rOut, -1], [a.rOut, 1], [a.rIn, 1]].map(([r, sa]) => {
+        const ang = a.az + sa*a.hAng;
+        return [+(r*Math.cos(ang)).toFixed(2), +(a.yE + r*Math.sin(ang)).toFixed(2), +a.zF.toFixed(2)];
+    });
+    // section area ring by ring, straight off the generated mesh (Newell)
+    const p = a.runGeo ? a.runGeo.attributes.position : null;
+    const ringArea = k => {
+        let nx = 0, ny = 0, nz = 0;
+        for (let j = 0; j < K; j++){
+            const i = k*K + j, i2 = k*K + (j + 1)%K;
+            const ax = p.getX(i), ay = p.getY(i), az2 = p.getZ(i);
+            const bx = p.getX(i2), by = p.getY(i2), bz = p.getZ(i2);
+            nx += (ay - by)*(az2 + bz); ny += (az2 - bz)*(ax + bx); nz += (ax - bx)*(ay + by);
+        }
+        return Math.hypot(nx, ny, nz)/2;
+    };
+    let minA = Infinity, minAt = 0;
+    if (p) for (let k = 0; k <= NR; k++){ const q = ringArea(k); if (q < minA){ minA = q; minAt = k; } }
+    // Path length straight off the generated rings — the frames' own centres, not a curve object.
+    let pathLen = 0;
+    const cen = k => {
+        let x = 0, y = 0, z = 0;
+        for (let j = 0; j < K; j++){ const i = k*K + j; x += p.getX(i); y += p.getY(i); z += p.getZ(i); }
+        return [x/K, y/K, z/K];
+    };
+    if (p){ let prev = cen(0);
+        for (let k = 1; k <= NR; k++){ const q2 = cen(k);
+            pathLen += Math.hypot(q2[0] - prev[0], q2[1] - prev[1], q2[2] - prev[2]); prev = q2; } }
+    const gates = a.frames.map(f => ({ tag: f.tag,
+        c: v3(f.c), wMm: +(f.hw*2).toFixed(2), hMm: +(f.hh*2).toFixed(2),
+        areaMm2: +(4*f.hw*f.hh).toFixed(0) }));
+    const mouthSpan = (a.mouthAx[1] - a.mouthAx[0])*S;
+    const tA = WING.tAt(WING.jSlot[0]), tB = WING.tAt(WING.jSlot[1]);
+    const cM = WING.chord(a.s.fm);
+    return {
+        id: a.id,
+        // The frames themselves, so the editor can draw and move the very rectangles the loft used.
+        framesRaw: a.frames.map(f => ({ tag: f.tag, oi: f.oi,
+            c: [f.c.x, f.c.y, f.c.z], w: [f.w.x, f.w.y, f.w.z], h: [f.h.x, f.h.y, f.h.z],
+            hw: f.hw, hh: f.hh })),
+        sector: a.sgn > 0 ? a.s.i + 1 : a.N*2 - a.s.i,
+        surface: a.sgn > 0 ? 'upper' : 'lower',
+        station: a.s.i === 0 ? 'inboard' : 'outboard',
+        mouth: { spanMm: +mouthSpan.toFixed(1), chordMm: +(cM*(tB - tA)).toFixed(1),
+                 xMm: [+(a.mouthAx[0]*S).toFixed(1), +(a.mouthAx[1]*S).toFixed(1)],
+                 recessMm: +WING.slotDepth().toFixed(2) },
+        gates,
+        boxes: (a.boxes || []).map(b => b.slice()), sgn: a.sgn, sgnX: a.sgnX,
+        plenums: (a.boxes || []).map(b => ({ span: [+(b[0]).toFixed(4), +(b[1]).toFixed(4)],
+                                             chord: [+(b[2]).toFixed(4), +(b[3]).toFixed(4)] })),
+        mesh: !p ? { rings: 0, ptsPerRing: 0, points: 0, tris: 0, tolMm: 0, sampledFrom: 0 }
+            : { rings: NR + 1, ptsPerRing: K, points: (NR + 1)*K, tris: NR*K*2,
+                tolMm: ud.tolMm, sampledFrom: ud.sampled },
+        run: !p ? { lengthMm: 0, areaFlareMm2: 0, areaMinMm2: 0, minAtPct: 0, removed: true }
+            : { lengthMm: +pathLen.toFixed(1),
+               areaFlareMm2: +ringArea(0).toFixed(0),
+               areaMinMm2: +minA.toFixed(0), minAtPct: +(100*minAt/NR).toFixed(0),
+               areaPortMm2: +ringArea(NR).toFixed(0) },
+        termination: { sectorDeg: +(2*a.hAng*180/Math.PI).toFixed(1),
+                       centreDeg: +(a.az*180/Math.PI).toFixed(1),
+                       arcMm: +(2*a.rMid*a.hAng).toFixed(2),
+                       radialMm: +(a.rOut - a.rIn).toFixed(2),
+                       areaMm2: +(2*a.rMid*a.hAng*(a.rOut - a.rIn)).toFixed(0),
+                       corners: term },
+    };
+}
+
+// THE INTAKE, opening into its chamber. Its aft row IS the chamber's forward face — same span, same roof,
+// same floor, following the wing's loft point for point. It used to ease onto a single planar rectangle
+// sized by the TIGHTEST sample across its span less a margin, which is why a 35 mm-tall chamber was fed by a
+// 28 mm opening at the root and a 15 mm chamber by an 8.8 mm one. That rectangle existed so the old routed
+// duct had an exact mate; the collector now leaves from the chamber's AFT wall, so nothing needs it.
+function mouthBox(sSign, ax0, ax1, sgn, jEnd, axC, halfW){
+    const V = [], I = [], M = 20, S = P.span/2;
+    const j0 = WING.jSlot[0], nR = jEnd - j0 + 1, KP = nR*2;
+    for (let k = 0; k <= M; k++){
+        const u = k/M;
+        const xr = [], yr = [], zr = [], xf = [], yf = [], zf = [];
+        for (let j = j0; j <= jEnd; j++){
+            // Span opens from the slot to the chamber's own width, eased so the walls leave the mouth square.
+            const f = Math.pow((j - j0)/(jEnd - j0), 1.35);
+            const a0 = ax0 + (axC - halfW - ax0)*f, a1 = ax1 + (axC + halfW - ax1)*f;
+            const ax = a0 + (a1 - a0)*u;
+            const c = WING.chord(ax), zL = WING.zLE(ax), yg = WING.gull(ax);
+            const t = WING.tAt(j);
+            // Roof: inside the slot band it IS the recess floor, because the recess has already taken that
+            // depth out of the skin. Aft of the band it is the chamber's roof. Floor: the chamber's floor,
+            // everywhere — so the passage is at full chamber height from the first row that can hold it.
+            const r = j <= WING.jSlot[1] ? Math.min(WING.slotFloorOff(ax, t) - 0.12, roofAt(ax, t))
+                                         : roofAt(ax, t);
+            const fl = Math.min(floorHalf(ax, t), r - 0.4);
+            const bx = sSign*S*ax, bz = zL - c*t;
+            xr.push(bx); yr.push(yg + sgn*r); zr.push(bz);
+            xf.push(bx); yf.push(yg + sgn*fl); zf.push(bz);
+        }
+        for (let i = 0; i < nR; i++) V.push(xr[i], yr[i], zr[i]);
+        for (let i = nR - 1; i >= 0; i--) V.push(xf[i], yf[i], zf[i]);
+    }
+    for (let k = 0; k < M; k++){
+        const b = k*KP, c2 = (k + 1)*KP;
+        for (let e = 0; e < KP; e++){
+            // e = nR-1 is the AFT WALL, between the last roof row and the last floor row. It is omitted:
+            // that face is the aperture, and the duct's flare closes it. Vestibule and duct together are
+            // one watertight cavity instead of two shells that happen to overlap.
+            if (e === nR - 1) continue;
+            const e2 = (e + 1)%KP;
+            I.push(b + e, c2 + e, c2 + e2, b + e, c2 + e2, b + e2); }
+    }
+    for (let j = 1; j < KP - 1; j++) I.push(0, j + 1, j);
+    const eN = M*KP;
+    for (let j = 1; j < KP - 1; j++) I.push(eN, eN + j, eN + j + 1);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(V, 3));
+    g.setIndex(I); g.computeVertexNormals();
+    return g;
+}
+
+// A strip LOFTED FROM THE WING'S OWN FUNCTIONS. Every previous attempt built an axis-aligned box and
+// then rotated it by an estimated sweep angle — an approximation of the edge, computed separately from
+// the edge, so any error in the angle or the rotation order showed up as a tab lying across the flow.
+// Sampling WING.zLE / WING.chord / WING.skinOff at the same stations the skin uses removes the whole
+// class of error: there is no angle to get wrong, because the strip IS the surface.
+//
+// yAt(ax, f) gives the strip's centre offset, f running 0 at the aft lip to 1 at the forward lip.
+function leStrip(sideSign, ax0, ax1, tA, tB, yAt, thick){
+    const V = [], I = [], M = 10, S = P.span/2;
+    for (let k = 0; k <= M; k++){
+        const ax = ax0 + (ax1 - ax0)*k/M;
+        const c = WING.chord(ax), zL = WING.zLE(ax), x = sideSign*S*ax;
+        for (const [t, f] of [[tA, 1], [tB, 0]]){       // forward lip, then aft lip
+            const yc = yAt(ax, f);
+            const z = zL - c*t;
+            V.push(x, yc + thick*0.5, z, x, yc - thick*0.5, z);
+        }
+    }
+    const quad = (a, b, c, d) => I.push(a, b, c, a, c, d);
+    for (let k = 0; k < M; k++){
+        const p = k*4, q = (k + 1)*4;
+        quad(p, q, q + 2, p + 2);                        // outer face
+        quad(p + 1, p + 3, q + 3, q + 1);                // inner face
+        quad(p, p + 1, q + 1, q);                        // forward edge
+        quad(p + 2, q + 2, q + 3, p + 3);                // aft edge
+    }
+    quad(0, 2, 3, 1);
+    const e = M*4; quad(e, e + 1, e + 3, e + 2);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(V, 3));
+    g.setIndex(I); g.computeVertexNormals();
+    return g;
+}
+function build3D(S){
+    BOUNDS = [];
+    if (group){ scene.remove(group); group.traverse(o=>{ if (o.geometry) o.geometry.dispose(); }); }
+    group = new THREE.Group();
+    const C = P.chord, R = ENG.r;
+    const skin = P.ghost
+        ? new THREE.MeshStandardMaterial({ color: 0x9fb4cc, roughness: 0.5, metalness: 0.05,
+            side: THREE.DoubleSide, flatShading: true, transparent: true, opacity: 0.22, depthWrite: false })
+        : new THREE.MeshStandardMaterial({ color: 0xb9c2d0, roughness: 0.62, metalness: 0.12,
+            side: THREE.DoubleSide, flatShading: true });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x4a5568, roughness: 0.5, metalness: 0.3, flatShading: true });
+    const SH = P.show || {};
+    const put = (parent, part, m) => { if (SH[part] !== false) parent.add(m); return m; };
+    // BILATERAL SYMMETRY. The craft is a mirror pair about x = 0, so the internals are built ONCE on the
+    // starboard side and reflected: half the geometry work, and the symmetry is exact by construction
+    // instead of resting on two sign-carrying code paths happening to agree. Mirroring negates x, which
+    // reverses triangle winding, so the index order is flipped and normals recomputed.
+    const mirrorX = geo => {
+        const g = geo.clone(), p = g.attributes.position;
+        for (let i = 0; i < p.count; i++) p.setX(i, -p.getX(i));
+        p.needsUpdate = true;
+        const idx = g.getIndex();
+        if (idx){
+            const a = idx.array;
+            for (let i = 0; i < a.length; i += 3){ const t = a[i + 1]; a[i + 1] = a[i + 2]; a[i + 2] = t; }
+            idx.needsUpdate = true;
+        }
+        g.computeVertexNormals();
+        return g;
+    };
+    const putSym = (parent, part, geo, mat, tag) => {
+        // A tagged (selectable) body gets its OWN material instance, or dimming one duct dims every body
+        // that happens to share the duct material — including the seven it is being distinguished from.
+        const mm = tag ? mat.clone() : mat;
+        const a = put(parent, part, new THREE.Mesh(geo, mm));
+        const b = put(parent, part, new THREE.Mesh(mirrorX(geo), mm));
+        // An object tag marks a RING INPUT: {sector, surf} — pickable as a route start, never as a duct.
+        if (tag && typeof tag === 'object'){
+            a.userData.sectorInput = tag.sector; a.userData.sectorSurf = tag.surf;
+            b.userData.sectorInput = tag.sector; b.userData.sectorSurf = tag.surf;
+            b.userData.mirror = true;
+        } else if (tag){ a.userData.pick = tag; b.userData.pick = tag; b.userData.mirror = true; }
+        return a;
+    };
+
+    put(group, 'wing', new THREE.Mesh(wingGeom(), skin));
+
+    // ENGINE, a BELLY POD: low and forward. Its main intake is the OPEN BORE at the front of the barrel,
+    // ringed exactly like the exhaust; the exhaust vents past the trailing edge. There is no shoulder
+    // ring any more — the leading-edge slots are the secondary intake, and one plenum wants one
+    // secondary mouth, not two.
+    const zM = ENG.zMouth(), zA = ENG.zAft(), yE = ENG.yAxis();
+    const eng = new THREE.Group(); eng.position.y = yE; group.add(eng);
+    const prof = [];
+    prof.push(new THREE.Vector2(R*0.58, zA));                        // exhaust mouth
+    prof.push(new THREE.Vector2(R*0.74, zA + ENG.len()*0.16));
+    prof.push(new THREE.Vector2(R*0.94, zA + ENG.len()*0.52));       // barrel
+    prof.push(new THREE.Vector2(R*1.00, zM - ENG.len()*0.10));
+    prof.push(new THREE.Vector2(R*1.00, zM));                        // intake lip
+    prof.push(new THREE.Vector2(R*0.80, zM - 1.6));                  // lip rolls INWARD into the bore
+    prof.push(new THREE.Vector2(R*0.80, zM - ENG.len()*0.30));       // bore, open and dark
+    const hull = new THREE.Mesh(new THREE.LatheGeometry(prof, 40), skin);
+    hull.rotation.x = Math.PI/2; put(eng, 'motor', hull);
+    // the bore itself, dark so the mouth reads as an opening rather than a disc
+    const bore = new THREE.Mesh(new THREE.CylinderGeometry(R*0.78, R*0.70, ENG.len()*0.34, 32, 1, true),
+        new THREE.MeshStandardMaterial({ color: 0x080f18, roughness: 0.96, side: THREE.DoubleSide }));
+    bore.rotation.x = Math.PI/2; bore.position.z = zM - ENG.len()*0.17; put(eng, 'motor', bore);
+    // the crown rotor, just visible down the throat
+    const rot = new THREE.Mesh(new THREE.ConeGeometry(R*0.52, R*0.5, 18), dark);
+    rot.rotation.x = Math.PI/2; rot.position.z = zM - ENG.len()*0.26; put(eng, 'motor', rot);
+    // exhaust bore, so the vent reads as open too
+    const ex = new THREE.Mesh(new THREE.CylinderGeometry(R*0.54, R*0.54, ENG.len()*0.16, 28, 1, true),
+        new THREE.MeshStandardMaterial({ color: 0x08131f, roughness: 0.96, side: THREE.DoubleSide }));
+    ex.rotation.x = Math.PI/2; ex.position.z = zA + ENG.len()*0.07; put(eng, 'motor', ex);
+
+    // NACELLE — the fairing that covers the mount collar and the passages' last dive to it. It takes
+    // over exactly where the wing root's trailing edge runs out, so no duct is ever in open air: air
+    // goes in at the bore up front, the ports breathe under the skin, and everything between is inside
+    // either the wing or this. Its front face closes onto the barrel as an annulus.
+    {
+        const zT2 = DUCT.zTap(), zF2 = zT2 + DUCT.half(), zB2 = zT2 - DUCT.half();
+        const rf = DUCT.rFair();
+        const pf = [
+            [ENG.r + 1.2, zB2 - 16],
+            [rf*0.72, zB2 - 7],
+            [rf, zB2 - 1],
+            [rf, zF2 + 58],
+            [ENG.r + 1.0, zF2 + 58],
+        ];
+        // Not a lathe. A revolved drum of this radius stands 15-30 mm proud of the upper skin, which is
+        // exactly the "one wing from above" the whole planform exists to give. So the surface is built on a
+        // grid and its UPPER side is clamped to the wing's own skin: below the wing it is a full-radius
+        // belly pod, and where it would break the top surface it merges into it instead.
+        const NA = 56, V = [], I = [];
+        for (const [r, z] of pf){
+            for (let j = 0; j <= NA; j++){
+                const a = TAU*j/NA;
+                const px = r*Math.cos(a), pz = z;
+                let py = yE + r*Math.sin(a);
+                const cap = DUCT.yCap(px + 0, pz);
+                if (py > cap) py = cap;
+                V.push(px, py, pz);
+            }
+        }
+        const RW = NA + 1;
+        for (let i = 0; i < pf.length - 1; i++){
+            for (let j = 0; j < NA; j++){
+                const b = i*RW + j, c2 = (i + 1)*RW + j;
+                I.push(b, c2, c2 + 1, b, c2 + 1, b + 1);
+            }
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(V, 3));
+        g.setIndex(I); g.computeVertexNormals();
+        const nac = new THREE.Mesh(g, skin);
+        nac.position.y = -yE;                       // the grid is already in craft Y; undo the group offset
+        put(eng, 'nacelle', nac);
+    }
+
+    // PORTS ON THE WING, top and bottom, at their real stations — the thing this page is now about.
+    for (const s of S.st){
+        const c2 = WING.chord(s.fm);
+        // The LE is swept, so a strip must lie ALONG it, not across it.
+        const dzdf = -C*0.72*1.15*Math.pow(Math.max(1e-4, s.fm), 0.15);
+        const sweep = Math.atan2(dzdf, P.span/2);
+        const yb = WING.gull(s.fm);
+        const tA = WING.tSlot[0], tB = WING.tSlot[1];
+        const zSlotF = WING.zLE(s.fm) - c2*tA;               // forward lip
+        const zSlotA = WING.zLE(s.fm) - c2*tB;               // aft lip = the hinge line
+        const slotLen = zSlotF - zSlotA;
+        const sSign = Math.sign(s.x) || 1;
+        const pad = (s.ax1 - s.ax0)*0.06;                // rib between neighbouring slots
+        for (const [on, sgn] of [[s.top, 1], [s.bot, -1]]){
+            const both = s.top && s.bot;
+            const openF = on ? clamp(P.portOpen/100, 0, 1) : 0;
+            const dep = WING.slotDepth();
+            // RECESS FLOOR — one depth under the skin, following the edge exactly.
+            put(group, 'ports', new THREE.Mesh(
+                leStrip(sSign, s.ax0 + pad, s.ax1 - pad, tA, tB,
+                    (ax) => WING.gull(ax) + sgn*(WING.skinOff(ax, (tA + tB)/2) - dep), 0.8),
+                new THREE.MeshStandardMaterial({ color: 0x060b12, roughness: 0.98 })));
+            // FLAP — aft lip stays at skin level (that IS the hinge), forward lip dips into the recess
+            // as it opens. Bounded by the recess depth, so it can never poke through the far surface.
+            put(group, 'ports', new THREE.Mesh(
+                leStrip(sSign, s.ax0 + pad*1.4, s.ax1 - pad*1.4, tA, tB,
+                    (ax, f) => WING.gull(ax) + sgn*(WING.skinOff(ax, tB - (tB - tA)*f)
+                                                    + openF*(1.9 - dep*0.95*f)*f), 1.4),
+                new THREE.MeshStandardMaterial({
+                    color: both ? 0xff5445 : openF > 0.02 ? (S.sucking ? 0x59c7ff : 0x5ad46a) : 0xa8b2c0,
+                    roughness: 0.45, metalness: 0.2 })));
+        }
+    }
+        // ARC BOSS SWEEP — the collar's raised sector pads and throats. A rectangle parallel-transported
+        // along an arc, closed at both ends. This is the ONLY swept-tube path left in the file: the wing
+        // channels are chambers (plenumBox), the collectors are gate lofts (loftFrames), and the intake is
+        // its own loft (mouthBox). One canonical pathway each.
+        const secSweep = (curve, NS, hwF, htF, opt) => {
+            const o = opt || {};
+            const Pt = [], T = [], W = [];
+            for (let k = 0; k <= NS; k++){
+                const t = k/NS;
+                Pt.push(curve.getPointAt(t));
+                T.push(curve.getTangentAt(t).normalize());
+            }
+            let w0 = (o.w0 ? o.w0.clone() : new THREE.Vector3(1, 0, 0));
+            w0.addScaledVector(T[0], -w0.dot(T[0]));
+            if (w0.lengthSq() < 1e-9) w0.set(1, 0, 0);
+            w0.normalize();
+            W.push(w0);
+            for (let k = 1; k <= NS; k++){
+                const w = W[k - 1].clone();
+                w.addScaledVector(T[k], -w.dot(T[k]));
+                if (w.lengthSq() < 1e-9) w.copy(W[k - 1]);
+                W.push(w.normalize());
+            }
+            const K = 4, V = [], I = [];
+            for (let k = 0; k <= NS; k++){
+                const hw = hwF(k/NS), ht = htF(k/NS);
+                const wd = W[k], td = new THREE.Vector3().crossVectors(T[k], wd).normalize();
+                for (const [su, sv] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]){
+                    V.push(Pt[k].x + wd.x*su*hw + td.x*sv*ht,
+                           Pt[k].y + wd.y*su*hw + td.y*sv*ht,
+                           Pt[k].z + wd.z*su*hw + td.z*sv*ht);
+                }
+            }
+            for (let k = 0; k < NS; k++){
+                const b2 = k*K, c = (k + 1)*K;
+                for (let j = 0; j < K; j++){ const j2 = (j + 1)%K;
+                    I.push(b2 + j, c + j, c + j2, b2 + j, c + j2, b2 + j2); }
+            }
+            I.push(0, 2, 1, 0, 3, 2);
+            const e = NS*K;
+            I.push(e, e + 1, e + 2, e, e + 2, e + 3);
+            const g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.Float32BufferAttribute(V, 3));
+            g.setIndex(I); g.computeVertexNormals();
+            return g;
+        };
+
+        // SECONDARY DUCT: leading-edge slots → walled wing plenums → collectors → the mount collar.
+    // Drawn translucent because it is internal, but drawn at all because "the wings channel it into
+    // the motor" is a claim the render should be able to support.
+    {
+        const zTap = DUCT.zTap(), rIn = DUCT.rIn(), rOut = DUCT.rOut(), rMid = DUCT.rMid();
+        const zF = zTap + DUCT.half(), zB = zTap - DUCT.half();
+        const manMat = new THREE.MeshStandardMaterial({ color: 0x2d6f96, roughness: 0.85, metalness: 0,
+            side: THREE.DoubleSide, flatShading: true });
+        // FLAT SHADING, FLAT COLOUR. These are rectangular cavities; smooth-averaged normals were rounding
+        // every edge in the lighting and reading as bulged plastic. Flat faces show the true facets.
+        const ductMat = new THREE.MeshStandardMaterial({ color: 0x3f8fb8, roughness: 0.85, metalness: 0,
+            side: THREE.DoubleSide, flatShading: true });
+        const dkMat = new THREE.MeshStandardMaterial({ color: 0x081420, roughness: 0.95, side: THREE.DoubleSide });
+        // MOUNT COLLAR — the motor drops into a ring that is part of the GLIDER, not a nest of tubing. It
+        // clamps the barrel at its bore, and its annulus is the plenum the eight sector ports tile. Two
+        // radial webs at 0 and π split it into an upper and a lower half — without that split the two
+        // surfaces would equalise through the ring and the port-to-port pressure difference would be gone.
+        {
+            const ring = new THREE.Mesh(
+                new THREE.CylinderGeometry(rOut, rOut, zF - zB, 48, 1, true), manMat);
+            ring.rotation.x = Math.PI/2; ring.position.z = zTap; put(eng, 'collar', ring);
+            const back = new THREE.Mesh(new THREE.RingGeometry(rIn, rOut, 48), manMat);
+            back.position.z = zB; put(eng, 'collar', back);
+            for (const aw of [0, Math.PI]){
+                const web = new THREE.Mesh(
+                    new THREE.BoxGeometry(rOut - rIn, 1.8, (zF - zB)*0.96), manMat);
+                web.rotation.z = aw;
+                web.position.set(rMid*Math.cos(aw), rMid*Math.sin(aw), zTap);
+                put(eng, 'collar', web);
+            }
+        }
+
+        // THE FLOOR GOES IN FIRST, because everything else is defined relative to it: the wing is bisected
+        // on its camber surface from leading edge to trailing edge, and the two plenums are what is left
+        // above and below. Drawn as a real plate because that is what it is in the print.
+        const floorMat = new THREE.MeshStandardMaterial({
+            color: 0x8d7a52, roughness: 0.85, metalness: 0,
+            transparent: true, opacity: 0.55, side: THREE.DoubleSide, flatShading: true });
+        for (const sx of [1, -1]) put(group, 'floor', new THREE.Mesh(floorPlate(sx), floorMat));
+        for (const s of S.st){
+            // Starboard only — the port side is this mirrored. (The port SLOTS above are left per-station,
+            // because their open/closed pattern is allowed to be asymmetric; the ducting never is.)
+            if (s.side < 0) continue;
+            const sgnX = Math.sign(s.x) || 1, S2 = P.span/2;
+            for (const sgn of [1, -1]){
+                const az = DUCT.azOf(s.side, s.i, S.N, sgn);
+                const hAng = DUCT.sectorHalf(S.N);
+                const hwE = rMid*hAng;                                // fills its whole sector
+                const htE = (rOut - rIn)*0.5;                         // and the annulus, radially
+                // The vestibule spans the whole slot and runs back to row 15 (~21% chord), where the wing
+                // has real thickness. The swept run starts INSIDE it, at row 14, so the two solids overlap
+                // and the run never has to exist at the nose — which is the only place a prism cannot fit.
+                const JV = 16;
+                const padS = (s.ax1 - s.ax0)*0.06;
+                const axA = s.ax0 + padS, axB = s.ax1 - padS;
+
+                const WALLT = 1.6;                       // the wall between one chamber and the next
+                const axRoot = WING.xRoot()/S2 + 0.012;
+
+                // How far aft a chamber can run at this span before the wing closes on it.
+                const tRoom = (axLo, axHi, need) => {
+                    let best = 0.30;
+                    for (let t = 0.30; t <= 0.86; t += 0.02){
+                        let ok = true;
+                        for (let q = 0; q <= 3; q++){
+                            const ax = axLo + (axHi - axLo)*q/3;
+                            if (roofAt(ax, t) - floorHalf(ax, t) < need){ ok = false; break; }
+                        }
+                        if (!ok) break;
+                        best = t;
+                    }
+                    return best;
+                };
+
+                // CHORD BANDS. The inboard chamber owns the forward band across its own span. The outboard
+                // chamber owns the same forward band further out, and then an aft band that reaches across
+                // the inboard station to the root — passing BEHIND the inboard chamber, not through it. That
+                // is the whole crossing problem, solved by partitioning the plane instead of routing a path.
+                const tV = WING.tAt(JV);
+                const tFwdEnd = Math.min(0.44, tRoom(axRoot, s.ax1, 3.0));
+                const tAftEnd = Math.min(0.74, tRoom(axRoot, s.ax1, 2.4));
+                const inboard = s.i === 0;
+                const ductId0 = (sgn > 0 ? 'U' : 'L') + s.i;
+                // ALL FOUR RUNS ARE REMOVED — a design decision, not an edit, so no reset resurrects them.
+                const runOff = { U0: true, U1: true, L0: true, L1: true };
+                const noRun = !!runOff[ductId0];
+                // ONE CHANNEL, ONE BOX. A plenum is a single rectangle on the planform: skin above, floor
+                // below, four straight walls. The L-shaped "crossing band" that used to reach the root — and
+                // the seam-welding it needed — is gone; a collector that has ground to cover is a routed
+                // duct's job, not a chamber's.
+                const boxes = [inboard
+                    ? [axRoot, s.ax1 - WALLT/S2, tV, tFwdEnd]
+                    : [s.ax0 + WALLT/S2, Math.min(0.965, s.ax1), tV, tAftEnd]];
+                // Hand-moved bounds override the derived footprint. The FEED box keeps its forward edge at
+                // the intake row whatever the edit says — that edge is the mate the intake opens through.
+                boxes.forEach((b, bi) => {
+                    const e = P.boxEdits[ductId0 + '|' + bi];
+                    if (!e || e.length !== 4) return;
+                    boxes[bi] = [Math.max(axRoot, Math.min(e[0], e[1] - 0.02)),
+                                 Math.min(0.975, Math.max(e[1], e[0] + 0.02)),
+                                 bi === 0 ? tV : Math.max(0.05, Math.min(e[2], e[3] - 0.03)),
+                                 Math.min(0.965, Math.max(e[3], e[2] + 0.03))];
+                });
+
+                // The intake's aft row IS this chamber's forward face: same span, same station, so the
+                // slot opens to the full height and width of the plenum it feeds.
+                const feed = boxes[0];
+                const axFeedC = (feed[0] + feed[1])/2, halfFeed = (feed[1] - feed[0])/2;
+                putSym(group, 'duct',
+                    mouthBox(sgnX, axA, axB, sgn, JV, axFeedC, halfFeed), ductMat, ductId0);
+                // ───── THE CHAMBER, AND THE SHORT COLLECTOR THAT LEAVES IT ─────
+                //
+                // The intake feeds a WALLED PLENUM inside the wing: skin above, floor below, walls on four
+                // sides. Chambers are laid out on the (span × chord) plane as disjoint rectangles, so no two
+                // can ever meet — not because a rule keeps them apart, but because they occupy different
+                // parts of the wing. Only the last stretch, from the root wall out to the ring, is a routed
+                // duct, and it is now short and straight.
+                const cA = Math.cos(az), sA = Math.sin(az);
+                const xP = rMid*cA, yP = yE + rMid*sA;
+                const wTanF = new THREE.Vector3(-sA, cA, 0), wRadF = new THREE.Vector3(cA, sA, 0);
+                const aFloor = 4*hwE*htE;
+                // THE WALLS THAT BOUND IT, drawn as walls. A chamber's edge is not a rule in the code — it is
+                // a rib standing between the floor and the skin, and the picture should say so. Every box gets
+                // its own four: two spanwise ribs on its station boundaries, two chordwise walls closing its
+                // fore and aft ends. Boxes are laid out with a gap between them, so no two walls coincide.
+                const wallMat = new THREE.MeshStandardMaterial({
+                    color: 0xb9a06a, roughness: 0.9, metalness: 0,
+                    transparent: true, opacity: 0.9, side: THREE.DoubleSide, flatShading: true });
+                let chamberVol = 0;
+                boxes.forEach(([b0, b1, u0, u1], bi) => {
+                    const g2 = plenumBox(sgnX, b0, b1, u0, u1, sgn, 4, 6);
+                    chamberVol += (b1 - b0)*S2*(u1 - u0)*WING.chord((b0 + b1)/2)
+                                * (roofAt((b0 + b1)/2, (u0 + u1)/2) - floorHalf((b0 + b1)/2, (u0 + u1)/2));
+                    putSym(group, 'duct', g2, ductMat, ductId0);
+                    // Four faces, minus the genuine openings: the fore face is the FEED (the intake opens
+                    // through it, always), and the aft face is the EXIT where a collector leaves. A channel
+                    // whose run is removed keeps its aft wall — a sealed chamber until a new run is defined.
+                    const edges = [[[b0, u0], [b0, u1]],                            // inboard side
+                                   [[b1, u0], [b1, u1]]];                           // outboard side
+                    if (noRun) edges.push([[b0, u1], [b1, u1]]);                    // aft, sealed
+                    for (const sx of [1, -1]) for (const e of edges)
+                        put(group, 'floor', new THREE.Mesh(
+                            wallPlate(sx, e[0], e[1], sgn, WALLT), wallMat));
+                });
+
+                // THE COLLECTOR. It leaves the chamber through its AFT WALL — the ring sits aft of the wing
+                // root, so that is the wall the air is actually heading for. Taking it off the ROOT wall
+                // instead put the very first section 76° off the direction of travel: the leg started edge-on
+                // and swept through itself, which is why its solid came out at a fifth of its prism volume
+                // with the sign inverted. Everything difficult about the old routing — lanes, traverses,
+                // descents, crossings — has been absorbed by the chamber layout, so what is left is one short
+                // leg with nothing in its way.
+                const cb = boxes[boxes.length - 1];
+                const tC0 = cb[2], tC1 = cb[3];
+                // Exit at the INBOARD end of that wall, since the ring is inboard as well as aft.
+                const axE0 = Math.max(axRoot, cb[0]);
+                const axE1 = Math.min(cb[1], axE0 + 0.13);
+                const axC = (axE0 + axE1)/2;
+                const cRoot = WING.chord(axC), zRoot = WING.zLE(axC);
+                const yTop = WING.gull(axC) + sgn*roofAt(axC, tC1);
+                const yBot = WING.gull(axC) + sgn*floorHalf(axC, tC1);
+                const zAftW = zRoot - cRoot*tC1;
+                const frames = [];
+                frames.push({ c: new THREE.Vector3(sgnX*S2*axC, (yTop + yBot)/2, zAftW),
+                              w: new THREE.Vector3(1, 0, 0), h: new THREE.Vector3(0, -1, 0),
+                              hw: Math.max(4, S2*(axE1 - axE0)/2), hh: Math.max(1.6, Math.abs(yTop - yBot)/2),
+                              tag: 'aft wall' });
+                const zPre = ENG.zMouth() + 18;
+                const pPre = new THREE.Vector3(xP, yP, zPre);
+                {
+                    const p0c = frames[0].c;
+                    const way = [p0c.clone(),
+                                 new THREE.Vector3((p0c.x + xP)/2, (p0c.y + yP)/2, (p0c.z + zPre)/2),
+                                 pPre.clone()];
+                    const path = new THREE.CatmullRomCurve3(way, false, 'centripetal', 0.5);
+                    const NR2 = 4;
+                    for (let m = 1; m <= NR2; m++){
+                        const f2 = m/NR2, c = path.getPointAt(f2), tg = path.getTangentAt(f2);
+                        let w = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), tg);
+                        if (w.lengthSq() < 1e-6) w.set(1, 0, 0);
+                        w.normalize();
+                        const hv = new THREE.Vector3().crossVectors(tg, w).normalize();
+                        const en = m === NR2;
+                        let hh2 = en ? htE : Math.max(2.4, htE*1.2);
+                        let cy = c.y;
+                        // SIZE THE FRAME AGAINST THE WING, don't clamp the surface afterwards. Where the
+                        // collector is still under the skin its rectangle is fitted between roof and floor
+                        // here, so the backstop never has work to do. Clamping instead cut the section after
+                        // it had been sized — 227 mm² stated, 12 mm² delivered, and the solid inverted.
+                        const axq = Math.min(0.98, Math.abs(c.x)/S2);
+                        const tq = (WING.zLE(axq) - c.z)/WING.chord(axq);
+                        if (!en && tq >= 0 && tq <= 1 && WING.skinOff(axq, tq) >= 4){
+                            const gq = WING.gull(axq);
+                            const lo = gq + sgn*floorHalf(axq, tq);
+                            const hi = sgn > 0 ? gq + roofAt(axq, tq) : Math.min(lo, gq - roofAt(axq, tq));
+                            const y0q = Math.min(lo, hi), y1q = Math.max(lo, hi);
+                            if (y1q - y0q > 1.6){
+                                hh2 = Math.min(hh2, (y1q - y0q)/2);
+                                cy = Math.min(y1q - hh2, Math.max(y0q + hh2, cy));
+                            }
+                        }
+                        c.y = cy;
+                        // Area is the invariant: depth is whatever the wing allows, width makes it up.
+                        const hwq = en ? hwE : Math.max(8, Math.min(26, aFloor/(4*hh2)));
+                        frames.push({ c, w: en ? wTanF.clone() : w, h: en ? wRadF.clone() : hv,
+                                      hw: hwq, hh: hh2,
+                                      tag: en ? 'pre-approach' : 'collect ' + m });
+                    }
+                }
+                for (let m = 1; m <= 2; m++){
+                    const f2 = m/3, zAp = ENG.zMouth() + 2;
+                    frames.push({ c: new THREE.Vector3(xP, yP, pPre.z + (zAp - pPre.z)*f2),
+                                  w: wTanF.clone(), h: wRadF.clone(), hw: hwE, hh: htE,
+                                  tag: 'approach ' + m });
+                }
+                frames.push({ c: new THREE.Vector3(xP, yP, zF + 2.4),
+                              w: wTanF.clone(), h: wRadF.clone(), hw: hwE, hh: htE,
+                              tag: 'sector ' + (sgn > 0 ? s.i + 1 : S.N*2 - s.i) });
+                frames.forEach((f, i2) => { f.oi = i2; });
+                for (let m = 0; m < frames.length; m++){
+                    const ed = P.gateEdits[ductId0 + '|' + m];
+                    if (!ed || ed.length !== 4) continue;
+                    // Stored corners pass through the SAME band rule as a live drag, so an edit made before
+                    // the rule existed is healed here — the derived geometry conforms, and the healed corner
+                    // is what gets re-saved.
+                    ed.forEach(v => {
+                        const y2 = wingBand(sgn, v[0], v[1], v[2]);
+                        if (y2 !== null) v[1] = y2;
+                    });
+                    const q = ed.map(v => new THREE.Vector3(v[0], v[1], v[2]));
+                    const c = new THREE.Vector3();
+                    for (const v of q) c.add(v);
+                    c.multiplyScalar(0.25);
+                    const wv = new THREE.Vector3().addVectors(q[0], q[3]).multiplyScalar(0.5)
+                        .sub(new THREE.Vector3().addVectors(q[1], q[2]).multiplyScalar(0.5));
+                    const hv = new THREE.Vector3().addVectors(q[0], q[1]).multiplyScalar(0.5)
+                        .sub(new THREE.Vector3().addVectors(q[2], q[3]).multiplyScalar(0.5));
+                    const hw = wv.length()/2, hh = hv.length()/2;
+                    if (hw < 0.5 || hh < 0.5) continue;
+                    frames[m] = { c, w: wv.normalize(), h: hv.normalize(), hw, hh,
+                                  tag: frames[m].tag + '*', oi: m };
+                }
+                for (const f of frames){
+                    if (f.c.z >= ENG.zMouth() || f.c.z <= ENG.zAft()) continue;
+                    const need = ENG.r + 1.2 + f.hh;
+                    const rr = Math.hypot(f.c.x, f.c.y - yE);
+                    if (rr > 1e-6 && rr < need){
+                        const g2 = need/rr;
+                        f.c.x *= g2; f.c.y = yE + (f.c.y - yE)*g2;
+                    }
+                }
+                // CONTAINMENT, reinstated. The chamber rewrite dropped every backstop the old routing passed
+                // in, which left the collectors with nothing holding them under the skin — and an upper one
+                // 17 mm proud of the top surface is a hole in the one surface the whole planform exists to
+                // give. Two rules, both absolute, both applied to the solid rather than the path:
+                //   · the FLOOR is never crossed: a channel stays on its own side of the camber plate, or the
+                //     two circuits merge into one void and the port-to-port pressure difference is gone;
+                //   · an UPPER channel never breaks the upper skin. A lower one may leave and must, since its
+                //     sectors sit forty millimetres below the wing, and that is sanctioned for now.
+                const fitHold = v => {
+                    // ...but only where the WING is the container — and that is a containment test, not a
+                    // z half-space. The collar owns a point only where the fairing genuinely encloses it:
+                    // inside the fairing radius AND under its cap. Gating on z alone switched the roof off
+                    // for the whole aft region, including stations 50 mm off the engine axis under 9 mm of
+                    // wing, and two collector vertices sat 3.6 mm proud in open air while the probe — gated
+                    // on the same z — reported zero by construction.
+                    const inCollar = Math.hypot(v.x, v.y - yE) < DUCT.rFair()
+                                  && v.z < zF + 58 && v.z > DUCT.zTap() - DUCT.half() - 16;
+                    // The FLOOR stands down at the collar (an upper sector sits below the camber line; the
+                    // circuits are separated there by the collar's own webs)...
+                    const ax = Math.min(0.98, Math.abs(v.x)/S2);
+                    const t0 = (WING.zLE(ax) - v.z)/WING.chord(ax);
+                    if (t0 < 0 || t0 > 1) return;
+                    const so = WING.skinOff(ax, t0);
+                    if (so < 4) return;
+                    const g = WING.gull(ax);
+                    // Forward of the collar approach the FULL BAND holds, both surfaces: upper channels
+                    // between top skin and plate, lower channels mirrored between plate and under-skin. The
+                    // descent to the ring — 31 mm below the camber line — belongs to collar territory aft of
+                    // the pre-approach station, not to the wing.
+                    if (!inCollar && v.z > zPre + 4){
+                        const y2 = wingBand(sgn, v.x, v.y, v.z);
+                        if (y2 !== null) v.y = y2;
+                    }
+                    // The UPPER SKIN is absolute everywhere the wing is overhead: from above the craft is
+                    // one wing, and no part of any channel rises above it — collar territory included.
+                    if (sgn > 0){
+                        const rf = g + roofAt(ax, t0);
+                        if (v.y > rf) v.y = rf;
+                    }
+                };
+                // (noRun hoisted above the layout: chambers, intakes, walls and ring sectors all stay; only
+                // the routed collector is not built, and its plenum bounds remain editable.)
+                const runGeo = noRun ? null : loftFrames(frames, 40, {
+                    fitAlways: fitHold,
+                    wrap: { az, r: rMid, y0: yE, from: 0.86 },
+                });
+                if (runGeo) putSym(group, 'duct', runGeo, ductMat, ductId0);
+                if (sgnX > 0) BOUNDS.push(ductBounds({
+                    id: ductId0, s, sgn, sgnX, az, hAng, frames: noRun ? [] : frames, runGeo,
+                    rIn, rOut, rMid, zF, yE, N: S.N, mouthAx: [axA, axB], jEnd: JV,
+                    chambers: boxes.length, chamberVol, boxes: boxes.map(b => b.slice()),
+                }));
+                // LANDING — each passage owns one SECTOR of the annulus: a raised arc boss on the face
+                // and the arc throat behind it, running the full radial depth of the collar. Eight of
+                // them tile the ring edge to edge, so there is no unused face left between ports.
+                const arc = (r, z, shrink) => {
+                    const pts = [];
+                    for (let k = 0; k <= 8; k++){
+                        const a = az + hAng*shrink*(-1 + 2*k/8);
+                        pts.push(new THREE.Vector3(r*Math.cos(a), yE + r*Math.sin(a), z));
+                    }
+                    return new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0);
+                };
+                const wRad = new THREE.Vector3(Math.cos(az - hAng), Math.sin(az - hAng), 0);
+                const inputTag = { sector: sgn > 0 ? s.i + 1 : S.N*2 - s.i, surf: sgn };
+                putSym(group, 'collar',
+                    secSweep(arc(rMid, zF + 0.9, 1), 18, ()=>(rOut - rIn)*0.5, ()=>2.1,
+                             { w0: wRad }), manMat, inputTag);
+                putSym(group, 'collar',
+                    secSweep(arc(rMid, zF - 4.4, 0.90), 18, ()=>(rOut - rIn)*0.42, ()=>4.6,
+                             { w0: wRad }), dkMat, inputTag);
+            }
+        }
+
+        // ───── HAND-DRAWN DUCT BOUNDS ─────
+        // Each one is a plenum-style box: a rectangle on the planform, roof and floor from the wing's own
+        // loft. They mirror to the port wing, carry corner handles like any chamber, and Delete removes the
+        // selected one. These are the pieces the rebuilt chamber→ring connections are made of.
+        (P.drawn || []).forEach((d, di) => {
+            const id = 'D' + (di + 1);
+            const bx = d.box;
+            putSym(group, 'duct', plenumBox(1, bx[0], bx[1], bx[2], bx[3], d.surf, 4, 6), ductMat, id);
+            BOUNDS.push({
+                id, drawn: true, di, sgn: d.surf, sgnX: 1, framesRaw: [], gates: [],
+                sector: d.sector || '—', surface: d.surf > 0 ? 'upper' : 'lower', station: 'drawn',
+                boxes: [bx.slice()],
+                plenums: [{ span: [+bx[0].toFixed(4), +bx[1].toFixed(4)],
+                            chord: [+bx[2].toFixed(4), +bx[3].toFixed(4)] }],
+                mouth: null, run: null, termination: null, mesh: null,
+            });
+        });
+    }
+
+    // TAIL — a straight rod on a ball joint at the exhaust, deflected into the jet. Drawn from the
+    // socket so the pivot is visibly where the moment arm starts.
+    {
+        const zA2 = ENG.zAft();
+        const socket = new THREE.Mesh(new THREE.SphereGeometry(R*0.20, 18, 14), dark);
+        socket.position.z = zA2; put(eng, 'tail', socket);
+        const d = P.tailDef*Math.PI/180, ph = P.tailAz*Math.PI/180;
+        const dirT = new THREE.Vector3(Math.sin(d)*Math.sin(ph), Math.sin(d)*Math.cos(ph), -Math.cos(d));
+        const tGeo = (()=>{                              // tapered blade: wide at the socket, a point at the tip
+            const V = [], I = [], M2 = 10;
+            for (let i = 0; i <= M2; i++){
+                const t = i/M2, w = P.tailW*0.5*Math.pow(1 - t, 0.72), th = 1.1*Math.pow(1 - t, 0.55);
+                V.push(-w, -th, t*P.tailLen, w, -th, t*P.tailLen, w, th, t*P.tailLen, -w, th, t*P.tailLen);
+            }
+            for (let i = 0; i < M2; i++){ const b = i*4, c = (i + 1)*4;
+                for (let k = 0; k < 4; k++){ const k2 = (k + 1)%4;
+                    I.push(b + k, c + k, c + k2, b + k, c + k2, b + k2); } }
+            I.push(0, 1, 2, 0, 2, 3);                    // socket end cap
+            const g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.Float32BufferAttribute(V, 3));
+            g.setIndex(I); g.computeVertexNormals();
+            return g;
+        })();
+        const tail = new THREE.Mesh(tGeo, skin);
+        tail.position.set(0, 0, zA2);
+        tail.lookAt(new THREE.Vector3(0, 0, zA2).addScaledVector(dirT, P.tailLen));
+        put(eng, 'tail', tail);
+        if (P.annot && S.Ft > 1e-6){   // reaction on the craft, at the vane
+            const fv = new THREE.Vector3(S.fTx, S.fTy, 0).normalize();
+            eng.add(new THREE.ArrowHelper(fv, new THREE.Vector3(0, 0, S.zTailCP),
+                Math.max(30, R*1.5), 0xffb347, Math.max(11, R*0.4), Math.max(7, R*0.24)));
+        }
+    }
+    // roll arrow: which way the asymmetry tips it
+    if (P.annot && Math.abs(S.M) > 1e-6){
+        const up = S.M > 0 ? 1 : -1;
+        group.add(new THREE.ArrowHelper(new THREE.Vector3(0, up, 0),
+            new THREE.Vector3(-P.span*0.42*up, 0, WING.zRootLE() - C*0.5),
+            Math.max(35, P.span*0.16), 0x5ad46a, Math.max(12, P.span*0.04), Math.max(8, P.span*0.025)));
+    }
+    if (P.annot){
+        const cg = new THREE.Mesh(new THREE.SphereGeometry(Math.max(3, R*0.12), 16, 12),
+            new THREE.MeshStandardMaterial({ color: 0xffb347, roughness: 0.4 }));
+        cg.position.z = HULL.zNose() - P.cgBelow; group.add(cg);
+    }
+    group.rotation.x = Math.PI/2;   // fly it level: model +z (thrust) → world −y, model +y → up
+    scene.add(group);
+    if (typeof applyClip === 'function') applyClip();   // materials are new each build; re-arm the cut
+}
+
+function render(){
+    const S = solve();
+    report(S); rose(S); build3D(S);
+    if (typeof renderBounds === 'function') renderBounds();
+    if (typeof saveP === 'function') saveP();
+    if (typeof saveRoutes === 'function') saveRoutes();
+    if (typeof showRouteSize === 'function') showRouteSize();
+    if (typeof drawSel === 'function' && typeof selId !== 'undefined') drawSel();
+    window.__MANTA = { P, S, cam, ctrl, group, WING, ENG, DUCT,
+                       BOUNDS, render, saveP, drawSel };   // exposed so the view can be checked
+}
+function resize(){
+    const w = host.clientWidth, h = host.clientHeight;
+    cam.aspect = w/h; cam.updateProjectionMatrix(); rend.setSize(w, h);
+}
+addEventListener('resize', resize);
+
+// ═════════ controls ═════════
+const BIND = [['p-dp','dp',0], ['p-v','vAir',0], ['p-bal','balance',2], ['p-cc','ccGain',0],
+              ['p-m','massG',0], ['p-span','span',0], ['p-ch','chord',0], ['p-tc','tc',1], ['p-le','leFull',0],
+              ['p-cg','cgBelow',0], ['p-n','n',0], ['p-occ','portOpen',0], ['p-bl','motorLen',0], ['p-re','motorPos',0],
+              ['p-dr','motorDrop',0],
+              ['p-tl','tailLen',0], ['p-tw','tailW',0], ['p-td','tailDef',0], ['p-ta','tailAz',0]];
+function syncOne(id, key, dec){
+    const el = document.getElementById(id), lab = document.getElementById('v-' + id.slice(2));
+    el.value = P[key];
+    if (Number.isFinite(+el.value) && +el.value !== P[key]) P[key] = +el.value;   // slider is the authority
+    lab.textContent = (+el.value).toFixed(dec);
+}
+for (const [id, key, dec] of BIND){
+    syncOne(id, key, dec);
+    document.getElementById(id).oninput = e => {
+        P[key] = parseFloat(e.target.value);
+        document.getElementById('v-' + id.slice(2)).textContent = P[key].toFixed(dec);
+        if (key === 'n'){ P.portsTop = []; P.portsBot = []; sectorButtons(); }
+        render();
+    };
+}
+function sectorButtons(){
+    const box = document.getElementById('sect');
+    box.innerHTML = '';
+    box.style.gridTemplateColumns = 'repeat(' + (2*P.n) + ',1fr)';
+    for (const [surf, arr, lab] of [['top', P.portsTop, 'T'], ['bot', P.portsBot, 'B']]){
+        for (let side = -1; side <= 1; side += 2){
+            for (let i = 0; i < P.n; i++){
+                const key = side*100 + i;
+                const b = document.createElement('button');
+                b.textContent = lab + (side < 0 ? 'p' : 's') + (i + 1);
+                b.title = (surf === 'top' ? 'upper' : 'lower') + ' surface, '
+                        + (side < 0 ? 'port' : 'starboard') + ' station ' + (i + 1);
+                if (arr.includes(key)) b.className = 'on';
+                b.onclick = ()=>{
+                    const k = arr.indexOf(key);
+                    if (k >= 0) arr.splice(k, 1); else arr.push(key);
+                    sectorButtons(); render();
+                };
+                box.appendChild(b);
+            }
+        }
+    }
+}
+document.getElementById('b-clear').onclick = ()=>{ P.portsTop = []; P.portsBot = []; sectorButtons(); render(); };
+document.getElementById('b-roll').onclick = ()=>{
+    // blow over ONE wing's upper surface: more lift that side, roll away from it
+    P.portsTop = []; P.portsBot = [];
+    for (let i = 0; i < P.n; i++) P.portsTop.push(100 + i);
+    sectorButtons(); render();
+};
+document.getElementById('b-pitch').onclick = ()=>{
+    // both surfaces on one wing: short the pressures together and DUMP that side's lift
+    P.portsTop = []; P.portsBot = [];
+    for (let i = 0; i < P.n; i++){ P.portsTop.push(-100 + i); P.portsBot.push(-100 + i); }
+    sectorButtons(); render();
+};
+document.getElementById('b-lift').onclick = ()=>{
+    // symmetric: pure lift change, zero roll — the null case for the sign
+    P.portsTop = []; P.portsBot = [];
+    for (const side of [-1, 1]) for (let i = 0; i < P.n; i++) P.portsTop.push(side*100 + i);
+    sectorButtons(); render();
+};
+
+document.getElementById('p-gh').checked = !!P.ghost;
+document.getElementById('p-gh').onchange = e => { P.ghost = e.target.checked; render(); };
+document.getElementById('p-an').checked = !!P.annot;
+document.getElementById('p-an').onchange = e => { P.annot = e.target.checked; render(); };
+
+const SHOWB = [['s-wing','wing'], ['s-ports','ports'], ['s-duct','duct'], ['s-floor','floor'],
+               ['s-collar','collar'], ['s-nac','nacelle'], ['s-motor','motor'], ['s-tail','tail']];
+function syncShow(){
+    for (const [id, k] of SHOWB) document.getElementById(id).checked = P.show[k] !== false;
+}
+for (const [id, k] of SHOWB){
+    document.getElementById(id).onchange = e => { P.show[k] = e.target.checked; render(); };
+}
+const setShow = on => { for (const [, k] of SHOWB) P.show[k] = on; };
+document.getElementById('b-all').onclick = ()=>{ setShow(true); syncShow(); render(); };
+document.getElementById('b-none').onclick = ()=>{ setShow(false); syncShow(); render(); };
+document.getElementById('b-ducts').onclick = ()=>{
+    setShow(false); P.show.duct = true; P.show.collar = true;
+    syncShow(); render();
+};
+syncShow();
+
+// ───── cross-section ─────
+// Planes are WORLD space, and the model group is rotated +90° about x to fly level, so model (x,y,z) maps
+// to world (x, −z, y). Every plane below is written from that mapping rather than guessed.
+const CUTAX = {
+    off:   null,
+    span:  { lo: 0,    hi: 160, n: [-1, 0, 0] },      // model x — the classic wing section
+    chord: { lo: -100, hi: 110, n: [0, 1, 0] },       // model z, +z forward
+    water: { lo: -70,  hi: 35,  n: [0, 0, -1] },      // model y, +y up
+};
+const CLIP = [];
+function cutAtMm(){
+    const a = CUTAX[P.cut.axis]; if (!a) return 0;
+    return a.lo + (a.hi - a.lo)*P.cut.at/100;
+}
+function applyClip(){
+    if (typeof saveP === 'function') saveP();
+    CLIP.length = 0;
+    if (P.cut.half)
+        CLIP.push(new THREE.Plane(new THREE.Vector3(P.cut.halfFlip ? -1 : 1, 0, 0), 0));
+    const a = CUTAX[P.cut.axis];
+    if (a){
+        const f = P.cut.flip ? -1 : 1, d = cutAtMm();
+        CLIP.push(new THREE.Plane(new THREE.Vector3(a.n[0]*f, a.n[1]*f, a.n[2]*f), d*f));
+    }
+    const on = CLIP.length > 0;
+    if (!group) return;
+    group.traverse(o => {
+        if (!o.material) return;
+        for (const m of (Array.isArray(o.material) ? o.material : [o.material])){
+            if (m.__side === undefined) m.__side = m.side;
+            m.clippingPlanes = on ? CLIP : null;
+            // A cut exposes the inside of every shell, so backfaces have to draw or the sliced bodies
+            // read as holes rather than cavities.
+            m.side = on ? THREE.DoubleSide : m.__side;
+            m.needsUpdate = true;
+        }
+    });
+}
+const CUTB = [['x-off','off'], ['x-span','span'], ['x-chord','chord'], ['x-water','water']];
+function syncCut(){
+    for (const [id, k] of CUTB) document.getElementById(id).classList.toggle('on', P.cut.axis === k);
+    const a = CUTAX[P.cut.axis];
+    document.getElementById('x-at').disabled = !a;
+    document.getElementById('v-xat').textContent = a ? Math.round(cutAtMm()) : '—';
+    document.getElementById('x-at').value = P.cut.at;
+    document.getElementById('x-half').checked = P.cut.half;
+    document.getElementById('x-flip').checked = P.cut.flip;
+}
+for (const [id, k] of CUTB)
+    document.getElementById(id).onclick = () => { P.cut.axis = k; syncCut(); applyClip(); };
+document.getElementById('x-at').oninput = e => { P.cut.at = +e.target.value; syncCut(); applyClip(); };
+document.getElementById('x-half').onchange = e => { P.cut.half = e.target.checked; applyClip(); };
+document.getElementById('x-flip').onchange = e => { P.cut.flip = e.target.checked; applyClip(); };
+syncCut();
+
+function renderBounds(){
+    const el = document.getElementById('bnds');
+    if (!el) return;
+    const f1 = n => (n >= 0 ? ' ' : '') + n.toFixed(1);
+    el.innerHTML = BOUNDS.map(d => {
+        if (d.drawn){
+            const S = P.span/2, b = d.boxes[0];
+            return '<div class="d"><div class="h">' + d.id + ' · drawn bound · ' + d.surface + '</div>'
+                 + '<table><tr><td>footprint</td><td class="n">'
+                 + Math.round((b[1] - b[0])*S) + ' × '
+                 + Math.round((b[3] - b[2])*WING.chord((b[0] + b[1])/2)) + ' mm</td></tr>'
+                 + '<tr><td>span</td><td class="n">' + Math.round(b[0]*S) + ' – ' + Math.round(b[1]*S)
+                 + ' mm</td></tr><tr><td>sector</td><td class="n">' + d.sector + '</td></tr></table></div>';
+        }
+        const rows = d.gates.map(g =>
+            '<tr><td class="g">' + g.tag + '</td>'
+          + '<td class="n">' + f1(g.c[0]) + '</td><td class="n">' + f1(g.c[1]) + '</td>'
+          + '<td class="n">' + f1(g.c[2]) + '</td>'
+          + '<td class="n">' + g.wMm.toFixed(1) + '×' + g.hMm.toFixed(1) + '</td>'
+          + '<td class="n">' + g.areaMm2 + '</td></tr>').join('');
+        return '<div class="d"><div class="h">SECTOR ' + d.sector + ' · ' + d.surface
+             + ' · ' + d.station + '</div>'
+             + '<table><tr><td>gate</td><td class="n">x</td><td class="n">y</td><td class="n">z</td>'
+             + '<td class="n">w×h</td><td class="n">mm²</td></tr>' + rows + '</table>'
+             + '<table><tr><td>mouth</td><td class="n">' + d.mouth.spanMm + ' span · '
+             + d.mouth.chordMm + ' chord</td></tr>'
+             + '<tr><td>run</td><td class="n">' + d.run.lengthMm + ' mm · min '
+             + d.run.areaMinMm2 + ' mm² at ' + d.run.minAtPct + '%</td></tr>'
+             + '<tr><td>port</td><td class="n">' + d.termination.sectorDeg + '° · arc '
+             + d.termination.arcMm + ' × ' + d.termination.radialMm + '</td></tr>'
+             + '<tr><td>mesh</td><td class="n">' + d.mesh.rings + ' rings × ' + d.mesh.ptsPerRing
+             + ' · ' + d.mesh.points + ' pts · ±' + d.mesh.tolMm + ' mm</td></tr></table></div>';
+    }).join('');
+}
+function showRouteSize(){
+    const el = document.getElementById('rsz');
+    if (!el) return;
+    const raw = localStorage.getItem(ROUTE_KEY);
+    if (!raw){ el.textContent = 'not saved'; return; }
+    const gates = BOUNDS.reduce((a, d) => a + d.framesRaw.length, 0);
+    el.textContent = BOUNDS.length + '×' + (BOUNDS[0] ? BOUNDS[0].framesRaw.length : 0)
+        + ' gates · ' + Math.round(raw.length/1024) + ' kB saved';
+    void gates;
+}
+document.getElementById('b-json').onclick = () => {    // the same document that is in storage, so what you copy is what is saved
+    const t = localStorage.getItem(ROUTE_KEY) || JSON.stringify(BOUNDS, null, 2);
+    let pretty = t;
+    try { pretty = JSON.stringify(JSON.parse(t), null, 2); } catch (e) {}
+    navigator.clipboard && navigator.clipboard.writeText(pretty);
+    const b = document.getElementById('b-json');
+    b.textContent = 'copied'; setTimeout(() => { b.textContent = 'copy route JSON'; }, 1200);
+};
+
+// ───── persistence ─────
+// Everything the user can change lives in P, so the whole of P is the save file. Written on every render and
+// on every clip change, which is every path a control can take.
+const SAVE_KEY = 'manta.settings.v5';
+// THE ROUTES ARE WRITTEN OUT IN FULL, not as deltas. P holds only what the user CHANGED — gateEdits and
+// gateDrops — which is the right authority (the route stays derived, so moving the motor still reroutes),
+// but it means an untouched model stores literally "{}" for its routing. The complete bounds array is the
+// document the ducts are defined by, so it is serialised on every build: every duct, every gate, its centre,
+// its axes, its four corners and its area, in millimetres, next to the airframe numbers they were derived
+// from. Written, never read back — reading it would freeze routes that must follow the parameters.
+const ROUTE_KEY = 'manta.routes.v1';
+function saveRoutes(){
+    if (saveHold || !BOUNDS.length) return;
+    const r3 = v => Math.round(v*1000)/1000;
+    const corners = f => {
+        const [cx, cy, cz] = f.c, [wx, wy, wz] = f.w, [hx, hy, hz] = f.h;
+        return [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([sw, sh]) => [
+            r3(cx + wx*sw*f.hw + hx*sh*f.hh),
+            r3(cy + wy*sw*f.hw + hy*sh*f.hh),
+            r3(cz + wz*sw*f.hw + hz*sh*f.hh)]);
+    };
+    try {
+        localStorage.setItem(ROUTE_KEY, JSON.stringify({
+            savedAt: new Date().toISOString(),
+            units: 'mm',
+            note: 'Complete duct routing. A passage is the ordered rectangles it passes through; '
+                + 'gate 1 is the aperture the vestibule terminates on, the last is the ring sector. '
+                + 'Starboard only — the port wing is this mirrored in X.',
+            airframe: { span: P.span, chord: P.chord, tc: P.tc, leFull: P.leFull, n: P.n,
+                        portOpen: P.portOpen, motorLen: P.motorLen, motorPos: P.motorPos,
+                        motorDrop: P.motorDrop },
+            handEdits: { movedCorners: P.gateEdits, deletedGates: P.gateDrops, movedPlenums: P.boxEdits },
+            drawnBounds: P.drawn,
+            ducts: BOUNDS.filter(d => !d.drawn).map(d => ({
+                id: d.id, sector: d.sector, surface: d.surface, station: d.station,
+                mouth: d.mouth, run: d.run, termination: d.termination,
+                gates: d.framesRaw.map((f, i) => ({
+                    n: i + 1, key: d.id + '|' + f.oi, tag: f.tag,
+                    centre: f.c.map(r3), wAxis: f.w.map(r3), hAxis: f.h.map(r3),
+                    wMm: r3(f.hw*2), hMm: r3(f.hh*2), areaMm2: Math.round(4*f.hw*f.hh),
+                    corners: corners(f),
+                    edited: !!P.gateEdits[d.id + '|' + f.oi],
+                })),
+            })),
+        }));
+    } catch (e) {}
+}
+let saveHold = false;
+function saveP(){
+    if (saveHold) return;
+    try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(P));
+        // Superseded save files are dead weight and a trap: a stale one shadows a new default the moment its
+        // key is reused. Clear them on the first successful write of the current key.
+        for (let i = localStorage.length - 1; i >= 0; i--){
+            const k = localStorage.key(i);
+            if (k && k.indexOf('manta.settings.') === 0 && k !== SAVE_KEY) localStorage.removeItem(k);
+        }
+    } catch (e) {}
+}
+function loadP(){
+    let raw = null;
+    try { raw = localStorage.getItem(SAVE_KEY); } catch (e) {}
+    if (!raw) return;
+    let o = null;
+    try { o = JSON.parse(raw); } catch (e) { return; }
+    if (!o || typeof o !== 'object') return;
+    // Merge rather than replace: a stored file from an older build must not delete keys this build needs.
+    // VISIBILITY IS NOT RESTORED. It is a viewing state, not a setting, and a session that ended with parts
+    // hidden should not open with an invisible aircraft — which is exactly what happened.
+    delete o.show;
+    for (const k of ['gateEdits', 'gateDrops', 'boxEdits', 'drawn']){
+        if (k === 'drawn'){ P.drawn = Array.isArray(o.drawn) ? JSON.parse(JSON.stringify(o.drawn)) : []; delete o.drawn; continue; }
+        P[k] = (o[k] && typeof o[k] === 'object') ? JSON.parse(JSON.stringify(o[k])) : {};
+        delete o[k];
+    }
+    for (const k of Object.keys(P)){
+        if (!(k in o)) continue;
+        const a = P[k], b = o[k];
+        if (Array.isArray(a) && Array.isArray(b)) P[k] = b.slice();
+        else if (a && typeof a === 'object' && b && typeof b === 'object') Object.assign(P[k], b);
+        else if (typeof a === typeof b) P[k] = b;
+    }
+    // Sliders are clamped to their control's range, so a stored value from a wider range cannot strand one.
+    for (const [id, key] of BIND){
+        const el = document.getElementById(id);
+        if (!el) continue;
+        const lo = +el.min, hi = +el.max;
+        if (typeof P[key] === 'number') P[key] = Math.min(hi, Math.max(lo, P[key]));
+    }
+}
+
+// ───── selection & gizmo ─────
+// A duct is selected by clicking it; its routing gates then show as rectangles with a handle at each corner.
+// Dragging a handle rewrites that gate and the passage re-lofts through the new rectangle — the gizmo edits
+// the ROUTE, never the mesh.
+const SEL = new THREE.Group();
+SEL.rotation.x = Math.PI/2;                 // the model group's own orientation, so gates land where drawn
+scene.add(SEL);
+const gizmo = new TransformControls(cam, rend.domElement);
+gizmo.setSpace('world');
+gizmo.setSize(0.7);
+scene.add(gizmo);
+const handleProxy = new THREE.Object3D();
+scene.add(handleProxy);
+let selId = null, selGate = -1, selCorner = -1;
+
+const HMAT = new THREE.MeshBasicMaterial({ color: 0x6fd3ff });
+const HMAT_ON = new THREE.MeshBasicMaterial({ color: 0xffb347 });
+const LMAT = new THREE.LineBasicMaterial({ color: 0x6fd3ff, transparent: true, opacity: 0.9 });
+const LMAT_DIM = new THREE.LineBasicMaterial({ color: 0x3a7fa8, transparent: true, opacity: 0.55 });
+const handles = [], lines = [];
+
+function gateCorners(f){
+    const c = new THREE.Vector3(f.c[0], f.c[1], f.c[2]);
+    const w = new THREE.Vector3(f.w[0], f.w[1], f.w[2]);
+    const hv = new THREE.Vector3(f.h[0], f.h[1], f.h[2]);
+    return [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([sw, sh]) =>
+        c.clone().addScaledVector(w, sw*f.hw).addScaledVector(hv, sh*f.hh));
+}
+function clearSel(){
+    while (SEL.children.length){ const o = SEL.children.pop();
+        if (o.geometry) o.geometry.dispose(); }
+    handles.length = 0; lines.length = 0;
+}
+// Dim everything that is not the selection. The mirrored twin of the selected duct stays bright with it —
+// they are one passage, drawn twice.
+function applyDim(){
+    if (!group) return;
+    group.traverse(o => {
+        if (!o.isMesh || !o.material) return;
+        const m = o.material;
+        if (!m.userData.baseOpacity){
+            m.userData.baseOpacity = m.opacity;
+            m.userData.baseTransparent = m.transparent;
+        }
+        const mine = selId && o.userData.pick === selId;
+        // Only the OTHER passages drop back. The airframe stays as it is: it is the context you judge a route
+        // against, and the skin is already translucent — dimming it too just deletes the reference.
+        const dim = selId && !mine && o.userData.pick;
+        m.transparent = dim ? true : m.userData.baseTransparent;
+        m.opacity = dim ? 0.14 : m.userData.baseOpacity;
+        m.depthWrite = dim ? false : true;
+        m.needsUpdate = true;
+    });
+}
+
+// A plenum corner in world space: planform (ax, t) lifted to just under the skin — the same surface the
+// chamber roof is built from, so the handles ride the wing wherever the bound is dragged.
+function boxCornerWorld(rec, b, ci){
+    const S = P.span/2;
+    const ax = [b[0], b[1], b[1], b[0]][ci];
+    const t = [b[2], b[2], b[3], b[3]][ci];
+    const y = WING.gull(ax) + rec.sgn*Math.max(floorHalf(ax, t) + 0.4, roofAt(ax, t));
+    return new THREE.Vector3(rec.sgnX*S*ax, y, WING.zLE(ax) - WING.chord(ax)*t);
+}
+function drawSel(){
+    clearSel();
+    applyDim();
+    if (!selId) return;
+    const rec = BOUNDS.find(b => b.id === selId);
+    if (!rec) return;
+    lines.length = 0;
+    // THE PLENUM BOUNDS — the walled footprint on the wing, drawn at roof height. Sides sampled so the
+    // outline follows the skin, corners carry handles. Same interaction grammar as the gates.
+    (rec.boxes || []).forEach((b, bi) => {
+        const pts = [];
+        const seg = (c0, c1) => {
+            for (let q = 0; q < 8; q++){
+                const f = q/8;
+                const ax = c0[0] + (c1[0] - c0[0])*f, t = c0[1] + (c1[1] - c0[1])*f;
+                const y = WING.gull(ax) + rec.sgn*Math.max(floorHalf(ax, t) + 0.4, roofAt(ax, t));
+                pts.push(new THREE.Vector3(rec.sgnX*(P.span/2)*ax, y, WING.zLE(ax) - WING.chord(ax)*t));
+            }
+        };
+        const cs = [[b[0], b[2]], [b[1], b[2]], [b[1], b[3]], [b[0], b[3]]];
+        for (let e = 0; e < 4; e++) seg(cs[e], cs[(e + 1)%4]);
+        pts.push(pts[0].clone());
+        const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),
+            (selBox === bi && selGate < 0) ? LMAT : LMAT_DIM);
+        ln.userData.box = bi;
+        SEL.add(ln); lines.push(ln);
+        for (let ci = 0; ci < 4; ci++){
+            const m = new THREE.Mesh(new THREE.SphereGeometry(2.1, 10, 8),
+                (selBox === bi && selBoxCorner === ci) ? HMAT_ON : HMAT);
+            m.position.copy(boxCornerWorld(rec, b, ci));
+            m.userData.box = bi; m.userData.boxCorner = ci;
+            SEL.add(m); handles.push(m);
+        }
+    });
+    rec.framesRaw.forEach((f, gi) => {
+        const q = gateCorners(f);
+        const g = new THREE.BufferGeometry().setFromPoints([q[0], q[1], q[2], q[3], q[0]]);
+        const ln = new THREE.Line(g, gi === selGate ? LMAT : LMAT_DIM);
+        ln.userData.gate = gi;
+        SEL.add(ln); lines.push(ln);
+        q.forEach((p, ci) => {
+            const m = new THREE.Mesh(new THREE.SphereGeometry(1.9, 10, 8),
+                (gi === selGate && ci === selCorner) ? HMAT_ON : HMAT);
+            m.position.copy(p);
+            m.userData.gate = gi; m.userData.corner = ci;
+            SEL.add(m); handles.push(m);
+        });
+    });
+    if (selGate >= 0 && selCorner >= 0){
+        const q = gateCorners(rec.framesRaw[selGate])[selCorner];
+        handleProxy.position.copy(SEL.localToWorld(q.clone()));
+        gizmo.showY = true; gizmo.showZ = true;
+        gizmo.attach(handleProxy);
+    } else if (selBox >= 0 && selBoxCorner >= 0){
+        const b = (rec.boxes || [])[selBox];
+        if (b){
+            handleProxy.position.copy(SEL.localToWorld(boxCornerWorld(rec, b, selBoxCorner)));
+            // The vertical is not the user's to move: a plenum bound lives on the planform and its height
+            // tracks the skin. The model group is rotated x = π/2, so CRAFT-vertical is WORLD-Z — the blue
+            // arrow — and craft-chord is world-Y. Hide Z, show X and Y: span and chord stay draggable.
+            gizmo.showZ = false; gizmo.showY = true;
+            gizmo.attach(handleProxy);
+        } else gizmo.detach();
+    } else gizmo.detach();
+}
+function commitHandle(){
+    if (!selId) return;
+    const rec = BOUNDS.find(b => b.id === selId);
+    if (!rec) return;
+    if (selBox >= 0 && selBoxCorner >= 0){ commitBoxHandle(rec); return; }
+    if (selGate < 0 || selCorner < 0) return;
+    const f = rec.framesRaw[selGate];
+    const key = selId + '|' + f.oi;
+    // A GATE IS A RECTANGLE, so dragging a corner RESIZES it about the opposite corner — it does not move one
+    // point of a free quad. Storing four independent corners and re-deriving the axes from their averages
+    // meant a 5 mm nudge on one corner rotated, sheared and rescaled the whole gate: one drag turned a
+    // 40 × 17 mm rectangle into a 78 × 52 mm skewed quad, and the channel through it collapsed to 12 mm².
+    // Here the gate's own axes are kept, the opposite corner is held, and the drag sets the two half-extents.
+    const w = new THREE.Vector3(f.w[0], f.w[1], f.w[2]);
+    const hv = new THREE.Vector3(f.h[0], f.h[1], f.h[2]);
+    const c0 = new THREE.Vector3(f.c[0], f.c[1], f.c[2]);
+    const S4 = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
+    const [sw, sh] = S4[selCorner], opp = S4[(selCorner + 2)%4];
+    const fixed = c0.clone().addScaledVector(w, opp[0]*f.hw).addScaledVector(hv, opp[1]*f.hh);
+    const p = SEL.worldToLocal(handleProxy.position.clone());
+    // In the gate's own plane: distance from the held corner along each axis, halved.
+    const d = new THREE.Vector3().subVectors(p, fixed);
+    const hw2 = Math.max(1.5, Math.abs(d.dot(w))/2);
+    const hh2 = Math.max(0.8, Math.abs(d.dot(hv))/2);
+    const cN = fixed.clone().addScaledVector(w, sw*hw2).addScaledVector(hv, sh*hh2);
+    let q = S4.map(([a, b]) => {
+        const v = cN.clone().addScaledVector(w, a*hw2).addScaledVector(hv, b*hh2);
+        return [v.x, v.y, v.z];
+    });
+    // THE WING CONSTRAINS EVERY GATE EDIT the way it constrains the derived route. An upper channel lives
+    // between the skin and the floor: its ceiling clamps to just under the top skin, its floor to just above
+    // the septum plate. A lower channel is the same band mirrored — floor down to just above the under-skin,
+    // ceiling up to just under the plate. Applied per corner, so a drag can slide a gate around inside the
+    // wing band but can never pull it out of it; corners past the planform (the collar approach) are free.
+    q = q.map(([x, y, z]) => {
+        const y2 = wingBand(rec.sgn, x, y, z);
+        return [x, y2 === null ? y : y2, z];
+    });
+    P.gateEdits[key] = q;
+    saveP();                                   // route edits are the one thing a slider cannot recreate,
+                                               // so they are written the moment they are made
+    render();
+    drawSel();
+}
+let selBox = -1, selBoxCorner = -1;
+// A PLENUM BOUND IS A PLANFORM RECTANGLE. The drag lands somewhere in world space; only its span (ax) and
+// chord (t) components are taken — Y is read back off the wing, which is what "tracks right below the skin"
+// means mechanically. Resizes about the opposite corner, like the gates; the feed box's forward edge is
+// pinned to the intake row inside the layout code.
+function commitBoxHandle(rec){
+    const b = (rec.boxes || [])[selBox];
+    if (!b) return;
+    const S = P.span/2;
+    const p = SEL.worldToLocal(handleProxy.position.clone());
+    const ax = Math.max(WING.xRoot()/S + 0.012, Math.min(0.975, Math.abs(p.x)/S));
+    const tRaw = (WING.zLE(ax) - p.z)/WING.chord(ax);
+    const t = Math.max(0.05, Math.min(0.965, tRaw));
+    const axOpp = [b[1], b[0], b[0], b[1]][selBoxCorner];
+    const tOpp = [b[3], b[3], b[2], b[2]][selBoxCorner];
+    const nb = [Math.min(ax, axOpp), Math.max(ax, axOpp), Math.min(t, tOpp), Math.max(t, tOpp)];
+    if (nb[1] - nb[0] < 0.02 || nb[3] - nb[2] < 0.03) return;      // refuses degenerate slivers
+    if (rec.drawn) P.drawn[rec.di].box = nb;       // a drawn bound IS user state — edit it directly
+    else P.boxEdits[selId + '|' + selBox] = nb;
+    saveP();
+    render();
+    drawSel();
+}
+let dragFrom = null;
+gizmo.addEventListener('dragging-changed', e => {
+    ctrl.enabled = !e.value;
+    if (e.value){ dragFrom = handleProxy.position.clone(); return; }
+    if (dragFrom && handleProxy.position.distanceTo(dragFrom) > 0.05) commitHandle();
+    dragFrom = null;
+});
+gizmo.addEventListener('objectChange', () => { handleProxy.updateMatrixWorld(); });
+
+const ray = new THREE.Raycaster();
+// ───── DRAW MODE ─────
+// Click-drag paints a duct bound onto the wing you are LOOKING AT: from above it lands on the upper
+// surface, from below on the lower. Starting the drag on the collar ring instead anchors the bound at that
+// sector and tags it as the destination. The rectangle lives on the planform; its roof and floor are the
+// wing band's, exactly like a plenum — the drawing can never leave the skin.
+let drawMode = false, drawA = null, drawSurf = 1, drawSector = null, drawLine = null;
+const drawBtn = document.getElementById('b-draw');
+drawBtn.onclick = () => {
+    drawMode = !drawMode;
+    drawBtn.textContent = drawMode ? '✏ drawing… (click-drag on wing)' : '✏ draw bound';
+    drawBtn.style.background = drawMode ? '#2b4a66' : '';
+    ctrl.enabled = !drawMode;
+};
+// A ray → planform coordinates, via the craft's own frame. The plan plane is craft y = 0 (world z after the
+// group's rotation), which is exact for picking span/chord no matter the camber under the cursor.
+function planPick(e){
+    const r = rend.domElement.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left)/r.width)*2 - 1,
+                                        -((e.clientY - r.top)/r.height)*2 + 1), cam);
+    // RING INPUTS FIRST. The four sector bosses per side are tagged {sector, surf}; starting the drag on
+    // one anchors the bound to that input and FORCES its surface — the top two inputs route to topside
+    // plenums, the bottom two to bottom plenums, always. The first tagged hit within 8 mm of the frontmost
+    // hit counts, so the translucent skin over the collar doesn't swallow the click.
+    if (!group) return null;
+    const hits = ray.intersectObjects(group.children, true);
+    let sector = null, sectorSurf = null;
+    for (const hh2 of hits){
+        if (hh2.distance - hits[0].distance > 8) break;
+        if (hh2.object.userData && hh2.object.userData.sectorInput !== undefined){
+            // the same side rule as duct selection: top inputs pick from above, bottom ones from below
+            if (hh2.object.userData.sectorSurf !== (cam.position.z >= 0 ? 1 : -1)) continue;
+            sector = hh2.object.userData.sectorInput;
+            sectorSurf = hh2.object.userData.sectorSurf;
+            break;
+        }
+    }
+    // the planform point under the cursor, from the craft-plane intersection
+    const o = SEL.worldToLocal(ray.ray.origin.clone());
+    const dv = SEL.worldToLocal(ray.ray.origin.clone().add(ray.ray.direction)).sub(o);
+    if (Math.abs(dv.y) < 1e-9) return null;
+    const tt = -o.y/dv.y;
+    const pl = o.addScaledVector(dv, tt);
+    const S = P.span/2;
+    const ax = Math.max(WING.xRoot()/S + 0.012, Math.min(0.975, Math.abs(pl.x)/S));
+    const t = Math.max(0.05, Math.min(0.965, (WING.zLE(ax) - pl.z)/WING.chord(ax)));
+    return { ax, t, sector, sectorSurf, camAbove: cam.position.z >= 0 };
+}
+rend.domElement.addEventListener('pointerdown', e => {
+    if (!drawMode) return;
+    const p = planPick(e);
+    if (!p) return;
+    e.stopImmediatePropagation();
+    drawA = p;
+    drawSurf = p.sectorSurf !== null && p.sectorSurf !== undefined ? p.sectorSurf : (p.camAbove ? 1 : -1);
+    drawSector = p.sector;
+}, true);
+rend.domElement.addEventListener('pointermove', e => {
+    if (!drawMode || !drawA) return;
+    const p = planPick(e);
+    if (!p) return;
+    const b = [Math.min(drawA.ax, p.ax), Math.max(drawA.ax, p.ax),
+               Math.min(drawA.t, p.t), Math.max(drawA.t, p.t)];
+    if (drawLine){ SEL.remove(drawLine); drawLine.geometry.dispose(); }
+    const S = P.span/2, pts = [];
+    const cs = [[b[0], b[2]], [b[1], b[2]], [b[1], b[3]], [b[0], b[3]], [b[0], b[2]]];
+    for (const [ax, t] of cs){
+        const y = WING.gull(ax) + drawSurf*Math.max(floorHalf(ax, t) + 0.4, roofAt(ax, t));
+        pts.push(new THREE.Vector3(S*ax, y, WING.zLE(ax) - WING.chord(ax)*t));
+    }
+    drawLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), LMAT);
+    SEL.add(drawLine);
+}, true);
+rend.domElement.addEventListener('pointerup', e => {
+    if (!drawMode || !drawA) return;
+    e.stopImmediatePropagation();
+    const p = planPick(e);
+    if (drawLine){ SEL.remove(drawLine); drawLine.geometry.dispose(); drawLine = null; }
+    if (p){
+        const b = [Math.min(drawA.ax, p.ax), Math.max(drawA.ax, p.ax),
+                   Math.min(drawA.t, p.t), Math.max(drawA.t, p.t)];
+        if (b[1] - b[0] >= 0.02 && b[3] - b[2] >= 0.03){
+            P.drawn.push({ surf: drawSurf, box: b, sector: drawSector || (p.sector || null) });
+            saveP(); render();
+            selId = 'D' + P.drawn.length; selGate = -1; selCorner = -1; selBox = 0; selBoxCorner = -1;
+            drawSel(); say();
+        }
+    }
+    drawA = null;
+}, true);
+let downAt = null;
+rend.domElement.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
+rend.domElement.addEventListener('pointerup', e => {
+    if (!downAt) return;
+    const moved = Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]);
+    downAt = null;
+    if (moved > 4) return;                  // a drag is an orbit, not a click
+    const r = rend.domElement.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left)/r.width)*2 - 1,
+                                        -((e.clientY - r.top)/r.height)*2 + 1), cam);
+    // handles first — they sit on top of the geometry they belong to
+    const hh = ray.intersectObjects(handles, false);
+    if (hh.length){
+        const ud = hh[0].object.userData;
+        if (ud.box !== undefined){
+            selBox = ud.box; selBoxCorner = ud.boxCorner; selGate = -1; selCorner = -1;
+        } else {
+            selGate = ud.gate; selCorner = ud.corner; selBox = -1; selBoxCorner = -1;
+        }
+        drawSel(); say(); return;
+    }
+    // then the gate outlines. A line is one pixel wide, so picking one needs a tolerance in WORLD units —
+    // scaled off the camera distance, otherwise the same 3 mm is unclickable zoomed out and grabs everything
+    // zoomed in.
+    ray.params.Line.threshold = Math.max(1.5, cam.position.distanceTo(ctrl.target)*0.012);
+    const lh = ray.intersectObjects(lines, false);
+    if (lh.length){
+        const ud = lh[0].object.userData;
+        if (ud.box !== undefined){ selBox = ud.box; selBoxCorner = -1; selGate = -1; }
+        else { selGate = ud.gate; selBox = -1; selBoxCorner = -1; }
+        selCorner = -1;
+        drawSel(); say(); return;
+    }
+    if (!group) return;
+    // YOU SELECT THE SIDE YOU ARE LOOKING AT. From above, only topside ducts pick; from under the plane,
+    // only bottom ones — so a click can never grab the hidden surface through the wing.
+    const camSide = cam.position.z >= 0 ? 1 : -1;
+    const all = ray.intersectObjects(group.children, false)
+        .filter(i => i.object.userData && i.object.userData.pick);
+    const picks = all.filter(i => {
+        const rec = BOUNDS.find(b => b.id === i.object.userData.pick);
+        return !rec || rec.sgn === camSide;
+    });
+    if (!picks.length && all.length){
+        selId = null; selGate = -1; selCorner = -1; selBox = -1; selBoxCorner = -1; drawSel();
+        const el = document.getElementById('selinfo');
+        if (el) el.textContent = camSide > 0
+            ? 'that duct is on the underside — orbit under the plane to select it'
+            : 'that duct is on the top side — orbit above the plane to select it';
+        return;
+    }
+    if (picks.length){
+        const id = picks[0].object.userData.pick;
+        if (id !== selId){ selId = id; selGate = -1; selCorner = -1; selBox = -1; selBoxCorner = -1; }
+        drawSel(); say();
+    } else {
+        selId = null; selGate = -1; selCorner = -1; selBox = -1; selBoxCorner = -1; drawSel(); say();
+    }
+});
+function say(){
+    const el = document.getElementById('selinfo');
+    if (!el) return;
+    if (!selId){ el.textContent = 'nothing selected — click a duct'; return; }
+    const rec = BOUNDS.find(b => b.id === selId);
+    const n = rec ? rec.framesRaw.length : 0;
+    const nEd = Object.keys(P.gateEdits).filter(k => k.indexOf(selId + '|') === 0).length;
+    const nDr = (P.gateDrops[selId] || []).length;
+    const badge = (nEd || nDr)
+        ? ' · ' + (nEd ? nEd + ' moved' : '') + (nEd && nDr ? ', ' : '') + (nDr ? nDr + ' deleted' : '')
+        : ' · unedited';
+    if (selBox >= 0 || rec.drawn){
+        const b = (rec.boxes || [])[Math.max(0, selBox)], S = P.span/2;
+        const w = b ? ((b[1] - b[0])*S).toFixed(0) : '?';
+        const d = b ? ((b[3] - b[2])*WING.chord((b[0] + b[1])/2)).toFixed(0) : '?';
+        el.textContent = selId + (rec.drawn ? ' · drawn bound' : ' · plenum ' + (selBox + 1) + '/'
+            + (rec.boxes || []).length)
+            + ' · ' + w + '×' + d + ' mm footprint'
+            + (rec.drawn && rec.sector !== '—' ? ' · → sector ' + rec.sector : '')
+            + (selBoxCorner >= 0 ? ' · corner ' + (selBoxCorner + 1)
+               + ' — drag in span/chord; height tracks the skin' : '')
+            + (rec.drawn ? ' · Delete removes it' : '');
+        return;
+    }
+    if (selGate < 0){
+        el.textContent = selId + ' — ' + n + ' gates' + badge + '. Click a gate outline or a corner.';
+        return;
+    }
+    const f = rec && rec.framesRaw[selGate];
+    const last = selGate === 0 || selGate === n - 1;
+    el.textContent = selId + ' · gate ' + (selGate + 1) + '/' + n + ' “' + (f ? f.tag : '?') + '”'
+        + (f ? ' · ' + (f.hw*2).toFixed(1) + '×' + (f.hh*2).toFixed(1) + ' mm' : '')
+        + (selCorner >= 0 ? ' · corner ' + (selCorner + 1) + ' (drag resizes about the opposite corner)' : '')
+        + (last ? ' · fixed mate, cannot delete' : ' · Delete removes it');
+}
+document.getElementById('b-clear-edits').onclick = () => {
+    P.gateEdits = {}; P.gateDrops = {}; P.boxEdits = {}; saveP();
+    selGate = -1; selCorner = -1; selBox = -1; selBoxCorner = -1; render(); drawSel(); say();
+};
+document.getElementById('b-clear-one').onclick = () => {
+    if (!selId) return;
+    for (const k of Object.keys(P.gateEdits)) if (k.indexOf(selId + '|') === 0) delete P.gateEdits[k];
+    for (const k of Object.keys(P.boxEdits)) if (k.indexOf(selId + '|') === 0) delete P.boxEdits[k];
+    delete P.gateDrops[selId];
+    saveP(); selGate = -1; selCorner = -1; selBox = -1; selBoxCorner = -1; render(); drawSel(); say();
+};
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape'){ selId = null; selGate = -1; selCorner = -1; selBox = -1; selBoxCorner = -1;
+        drawSel(); say(); return; }
+    if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+    const tn = (e.target && e.target.tagName) || '';
+    if (tn === 'INPUT' || tn === 'TEXTAREA') return;      // typing in a field, not editing the route
+    if (!selId) return;
+    const rec = BOUNDS.find(b => b.id === selId);
+    if (!rec) return;
+    if (rec.drawn){
+        e.preventDefault();
+        P.drawn.splice(rec.di, 1);
+        selId = null; selBox = -1; selBoxCorner = -1;
+        saveP(); render(); drawSel(); say();
+        return;
+    }
+    if (selGate < 0) return;
+    const n = rec.framesRaw.length;
+    if (selGate === 0 || selGate === n - 1) return;       // the mates are not droppable
+    e.preventDefault();
+    const oi = rec.framesRaw[selGate].oi;
+    const list = (P.gateDrops[selId] || []).slice();
+    if (list.indexOf(oi) < 0) list.push(oi);
+    P.gateDrops[selId] = list;
+    saveP();
+    selCorner = -1;
+    selGate = Math.min(selGate, n - 3);                   // keep a live gate selected after the removal
+    render(); drawSel(); say();
+});
+
+saveHold = true;
+loadP();
+saveHold = false;
+// Every control that mirrors P has to be re-read after the load. syncShow() runs at its own definition site,
+// which is BEFORE loadP exists — so without this the checkboxes described the defaults while P held the stored
+// values, and clicking a box that read "on" turned the part off again.
+syncShow();
+syncCut();
+sectorButtons();
+resize(); render();
+saveP();
+(function loop(){ requestAnimationFrame(loop); ctrl.update(); rend.render(scene, cam); })();
+</script>
+</body>
+</html>

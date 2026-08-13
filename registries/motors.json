@@ -1,0 +1,544 @@
+{
+  "version": 1,
+  "motors": {
+    "1404": {
+      "name": "1404 3800KV toothpick (3S)",
+      "outrunner": true,
+      "mountStyle": "micro",
+      "motorD": 17.9,
+      "motorL": 15,
+      "shaftD": 1.5,
+      "motorShaftL": 5,
+      "kv": 3800,
+      "battV": 11.1,
+      "massG": 8.2,
+      "mountBC": 9,
+      "mountHole": 2.3,
+      "bossD": 6
+    },
+    "2004": {
+      "name": "2004 1700KV ultralight (4S)",
+      "outrunner": true,
+      "mountStyle": "micro",
+      "motorD": 24.2,
+      "motorL": 16.4,
+      "shaftD": 2,
+      "motorShaftL": 6,
+      "kv": 1700,
+      "battV": 14.8,
+      "massG": 15,
+      "mountBC": 12,
+      "mountHole": 2.3,
+      "bossD": 7
+    },
+    "a2212": {
+      "name": "A2212 1000KV + 20 A ESC (3S)",
+      "outrunner": true,
+      "mountStyle": "cross",
+      "motorD": 28,
+      "motorL": 30,
+      "shaftD": 3.17,
+      "motorShaftL": 8,
+      "kv": 1000,
+      "battV": 11.1,
+      "massG": 57
+    },
+    "coreless720": {
+      "name": "7×20 coreless (1S, toy)",
+      "outrunner": false,
+      "mountStyle": "micro",
+      "motorD": 7,
+      "motorL": 20,
+      "shaftD": 0.8,
+      "motorShaftL": 4,
+      "kv": 18000,
+      "battV": 3.7,
+      "massG": 4.5,
+      "mountBC": 6.6,
+      "mountHole": 1.6,
+      "bossD": 4.6
+    },
+    "coreless8520": {
+      "name": "8.5×20 coreless (1S)",
+      "outrunner": false,
+      "mountStyle": "micro",
+      "motorD": 8.6,
+      "motorL": 20.3,
+      "shaftD": 1,
+      "motorShaftL": 5,
+      "kv": 15000,
+      "battV": 3.7,
+      "massG": 5.2,
+      "mountBC": 6.6,
+      "mountHole": 1.6,
+      "bossD": 4.6
+    },
+    "champ0802": {
+      "name": "Champion 0802 28000KV (1S)",
+      "outrunner": true,
+      "mountStyle": "micro",
+      "motorD": 10.55,
+      "motorL": 8.8,
+      "shaftD": 1,
+      "motorShaftL": 4,
+      "kv": 28000,
+      "cells": [
+        1
+      ],
+      "battV": 3.7,
+      "massG": 1.5,
+      "mountBC": 6.6,
+      "mountHole": 1.4,
+      "bossD": 3.4
+    },
+    "p0702pro": {
+      "name": "0702PRO DB 30000KV (1S)",
+      "outrunner": true,
+      "mountStyle": "micro",
+      "motorD": 9.2,
+      "motorL": 7,
+      "shaftD": 1,
+      "motorShaftL": 3.5,
+      "kv": 30000,
+      "cells": [
+        1
+      ],
+      "battV": 3.7,
+      "massG": 1.5,
+      "mountBC": 6.6,
+      "mountHole": 1.4,
+      "bossD": 3.4
+    },
+    "se0802_23000": {
+      "name": "0802SE 23000KV (1S)",
+      "outrunner": true,
+      "mountStyle": "micro",
+      "motorD": 10.5,
+      "motorL": 13.6,
+      "shaftD": 1,
+      "motorShaftL": 5,
+      "kv": 23000,
+      "cells": [
+        1
+      ],
+      "battV": 3.7,
+      "massG": 1.8,
+      "mountBC": 6.6,
+      "mountHole": 1.4,
+      "bossD": 3.4
+    },
+    "se0802_19500": {
+      "name": "0802SE 19500KV (1S)",
+      "outrunner": true,
+      "mountStyle": "micro",
+      "motorD": 10.5,
+      "motorL": 13.6,
+      "shaftD": 1,
+      "motorShaftL": 5,
+      "kv": 19500,
+      "cells": [
+        1
+      ],
+      "battV": 3.7,
+      "massG": 1.8,
+      "mountBC": 6.6,
+      "mountHole": 1.4,
+      "bossD": 3.4
+    },
+    "se0802_16000": {
+      "name": "SE0802 16000KV (1-2S)",
+      "outrunner": true,
+      "mountStyle": "micro",
+      "motorD": 10.5,
+      "motorL": 13.6,
+      "shaftD": 1,
+      "motorShaftL": 5,
+      "kv": 16000,
+      "cells": [
+        1,
+        2
+      ],
+      "battV": 7.4,
+      "massG": 1.8,
+      "mountBC": 6.6,
+      "mountHole": 1.4,
+      "bossD": 3.4
+    },
+    "rs0802_25000": {
+      "name": "RS0802 25000KV (1S)",
+      "outrunner": true,
+      "mountStyle": "micro",
+      "motorD": 10.5,
+      "motorL": 13.5,
+      "shaftD": 1.5,
+      "motorShaftL": 5,
+      "kv": 25000,
+      "cells": [
+        1
+      ],
+      "battV": 3.7,
+      "massG": 2,
+      "mountBC": 6.6,
+      "mountHole": 1.4,
+      "bossD": 3.4
+    },
+    "rs0802_20000": {
+      "name": "RS0802 20000KV (1S)",
+      "outrunner": true,
+      "mountStyle": "micro",
+      "motorD": 10.5,
+      "motorL": 13.5,
+      "shaftD": 1.5,
+      "motorShaftL": 5,
+      "kv": 20000,
+      "cells": [
+        1
+      ],
+      "battV": 3.7,
+      "massG": 2,
+      "mountBC": 6.6,
+      "mountHole": 1.4,
+      "bossD": 3.4
+    },
+    "ex1102_19000": {
+      "name": "EX1102 19000KV (1S)",
+      "outrunner": true,
+      "mountStyle": "micro",
+      "motorD": 13.5,
+      "motorL": 16,
+      "shaftD": 1,
+      "motorShaftL": 5,
+      "kv": 19000,
+      "cells": [
+        1
+      ],
+      "battV": 3.7,
+      "massG": 2.8,
+      "mountBC": 6.6,
+      "mountHole": 1.6,
+      "bossD": 4.6
+    },
+    "ex1102_13500": {
+      "name": "EX1102 13500KV (2S)",
+      "outrunner": true,
+      "mountStyle": "micro",
+      "motorD": 13.5,
+      "motorL": 16,
+      "shaftD": 1.5,
+      "motorShaftL": 5,
+      "kv": 13500,
+      "cells": [
+        2
+      ],
+      "battV": 7.4,
+      "massG": 2.8,
+      "mountBC": 6.6,
+      "mountHole": 1.6,
+      "bossD": 4.6
+    },
+    "ex1102_10000": {
+      "name": "EX1102 10000KV (2-3S)",
+      "outrunner": true,
+      "mountStyle": "micro",
+      "motorD": 13.5,
+      "motorL": 16,
+      "shaftD": 1.5,
+      "motorShaftL": 5,
+      "kv": 10000,
+      "cells": [
+        2,
+        3
+      ],
+      "battV": 11.1,
+      "massG": 2.8,
+      "mountBC": 6.6,
+      "mountHole": 1.6,
+      "bossD": 4.6
+    },
+    "ex1102_8500": {
+      "name": "EX1102 8500KV (2-3S)",
+      "outrunner": true,
+      "mountStyle": "micro",
+      "motorD": 13.5,
+      "motorL": 16,
+      "shaftD": 1.5,
+      "motorShaftL": 5,
+      "kv": 8500,
+      "cells": [
+        2,
+        3
+      ],
+      "battV": 11.1,
+      "massG": 2.8,
+      "mountBC": 6.6,
+      "mountHole": 1.6,
+      "bossD": 4.6
+    },
+    "ex1103_12000": {
+      "name": "EX1103 12000KV (1-2S)",
+      "outrunner": true,
+      "mountStyle": "micro",
+      "motorD": 13.5,
+      "motorL": 16,
+      "shaftD": 1.5,
+      "motorShaftL": 5,
+      "kv": 12000,
+      "cells": [
+        1,
+        2
+      ],
+      "battV": 7.4,
+      "massG": 3.7,
+      "mountBC": 8.5,
+      "mountHole": 1.6,
+      "bossD": 4.6
+    },
+    "ex1103": {
+      "name": "EX1103 11000KV (2S)",
+      "outrunner": true,
+      "mountStyle": "micro",
+      "motorD": 13.5,
+      "motorL": 16,
+      "shaftD": 1.5,
+      "motorShaftL": 5,
+      "kv": 11000,
+      "cells": [
+        2
+      ],
+      "battV": 7.4,
+      "massG": 3.7,
+      "mountBC": 8.5,
+      "mountHole": 1.6,
+      "bossD": 4.6
+    },
+    "ex1103_8000": {
+      "name": "EX1103 8000KV (2-3S)",
+      "outrunner": true,
+      "mountStyle": "micro",
+      "motorD": 13.5,
+      "motorL": 16,
+      "shaftD": 1.5,
+      "motorShaftL": 5,
+      "kv": 8000,
+      "cells": [
+        2,
+        3
+      ],
+      "battV": 11.1,
+      "massG": 3.7,
+      "mountBC": 8.5,
+      "mountHole": 1.6,
+      "bossD": 4.6
+    },
+    "ex1103_7000": {
+      "name": "EX1103 7000KV (2-3S)",
+      "outrunner": true,
+      "mountStyle": "micro",
+      "motorD": 13.5,
+      "motorL": 16,
+      "shaftD": 1.5,
+      "motorShaftL": 5,
+      "kv": 7000,
+      "cells": [
+        2,
+        3
+      ],
+      "battV": 11.1,
+      "massG": 3.7,
+      "mountBC": 8.5,
+      "mountHole": 1.6,
+      "bossD": 4.6
+    },
+    "ex1103_6000": {
+      "name": "EX1103 6000KV (3-4S)",
+      "outrunner": true,
+      "mountStyle": "micro",
+      "motorD": 13.5,
+      "motorL": 16,
+      "shaftD": 1.5,
+      "motorShaftL": 5,
+      "kv": 6000,
+      "cells": [
+        3,
+        4
+      ],
+      "battV": 14.8,
+      "massG": 3.7,
+      "mountBC": 8.5,
+      "mountHole": 1.6,
+      "bossD": 4.6
+    },
+    "ex1202_11000": {
+      "name": "EX1202.5 11000KV (1S)",
+      "outrunner": true,
+      "mountStyle": "micro",
+      "motorD": 15,
+      "motorL": 15,
+      "shaftD": 1.5,
+      "motorShaftL": 5,
+      "kv": 11000,
+      "cells": [
+        1
+      ],
+      "battV": 3.7,
+      "massG": 4.4,
+      "mountBC": 9,
+      "mountHole": 1.6,
+      "bossD": 4.6
+    },
+    "ex1202_8000": {
+      "name": "EX1202.5 8000KV (2-3S)",
+      "outrunner": true,
+      "mountStyle": "micro",
+      "motorD": 15,
+      "motorL": 15,
+      "shaftD": 1.5,
+      "motorShaftL": 5,
+      "kv": 8000,
+      "cells": [
+        2,
+        3
+      ],
+      "battV": 11.1,
+      "massG": 4.4,
+      "mountBC": 9,
+      "mountHole": 1.6,
+      "bossD": 4.6
+    },
+    "ex1202_6400": {
+      "name": "EX1202.5 6400KV (2-3S)",
+      "outrunner": true,
+      "mountStyle": "micro",
+      "motorD": 15,
+      "motorL": 15,
+      "shaftD": 1.5,
+      "motorShaftL": 5,
+      "kv": 6400,
+      "cells": [
+        2,
+        3
+      ],
+      "battV": 11.1,
+      "massG": 4.4,
+      "mountBC": 9,
+      "mountHole": 1.6,
+      "bossD": 4.6
+    },
+    "ex1204_6200": {
+      "name": "EX1204 6200KV (2-3S)",
+      "outrunner": true,
+      "mountStyle": "micro",
+      "motorD": 15,
+      "motorL": 16.2,
+      "shaftD": 1.5,
+      "motorShaftL": 5,
+      "kv": 6200,
+      "cells": [
+        2,
+        3
+      ],
+      "battV": 11.1,
+      "massG": 5.9,
+      "mountBC": 9,
+      "mountHole": 1.6,
+      "bossD": 4.6
+    },
+    "ex1204": {
+      "name": "EX1204 5000KV (2-4S)",
+      "outrunner": true,
+      "mountStyle": "micro",
+      "motorD": 15,
+      "motorL": 16.2,
+      "shaftD": 1.5,
+      "motorShaftL": 5,
+      "kv": 5000,
+      "cells": [
+        2,
+        3,
+        4
+      ],
+      "battV": 14.8,
+      "massG": 5.9,
+      "mountBC": 9,
+      "mountHole": 1.6,
+      "bossD": 4.6
+    },
+    "ex1404_4800": {
+      "name": "EX1404 4800KV (3S)",
+      "outrunner": true,
+      "mountStyle": "micro",
+      "motorD": 17.8,
+      "motorL": 17.6,
+      "shaftD": 1.5,
+      "motorShaftL": 5,
+      "kv": 4800,
+      "cells": [
+        3
+      ],
+      "battV": 11.1,
+      "massG": 8.7,
+      "mountBC": 9,
+      "mountHole": 1.6,
+      "bossD": 4.6
+    },
+    "ex1404": {
+      "name": "EX1404 3500KV (3-4S)",
+      "outrunner": true,
+      "mountStyle": "micro",
+      "motorD": 17.8,
+      "motorL": 17.6,
+      "shaftD": 1.5,
+      "motorShaftL": 5,
+      "kv": 3500,
+      "cells": [
+        3,
+        4
+      ],
+      "battV": 14.8,
+      "massG": 8.7,
+      "mountBC": 9,
+      "mountHole": 1.6,
+      "bossD": 4.6
+    },
+    "ex1404_2750": {
+      "name": "EX1404 2750KV (4S) — lowest KV made in this band",
+      "outrunner": true,
+      "mountStyle": "micro",
+      "motorD": 17.8,
+      "motorL": 17.6,
+      "shaftD": 1.5,
+      "motorShaftL": 5,
+      "kv": 2750,
+      "cells": [
+        4
+      ],
+      "battV": 14.8,
+      "massG": 8.7,
+      "mountBC": 9,
+      "mountHole": 1.6,
+      "bossD": 4.6
+    },
+    "custom": {
+      "name": "custom — use the sliders"
+    }
+  },
+  "dims": {
+    "ex1103": {
+      "motorD": 13.5,
+      "motorL": 10,
+      "totalH": 16,
+      "shaftD": 1.5,
+      "motorShaftL": 6,
+      "mountBC": 6.6,
+      "mountHole": 1.6,
+      "mountThread": "M1.4",
+      "mountN": 3,
+      "baseD": 9.2,
+      "bossD": 0,
+      "topBC": 5.6,
+      "topThread": "M2",
+      "topN": 4,
+      "src": "EX1103 outline drawing — ⌀13.5 bell, 10 can, 16 overall, ⌀1.5 shaft, 3×M1.4 on ⌀6.6 inside a ⌀9.2 base, 4×M2 on ⌀5.6 up top"
+    }
+  }
+}

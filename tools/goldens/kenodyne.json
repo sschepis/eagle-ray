@@ -1,0 +1,59 @@
+{
+  "layout": {
+    "rCrown": 35.329,
+    "zCrown": 68,
+    "sternCanName": "EX1404 2750KV (4S) — lowest KV made in this band",
+    "dpCore": 225.2578,
+    "fPulse": 978.2099,
+    "fNose": 708.3333,
+    "fStern": 991.6667,
+    "propTEffG": 16.0132,
+    "suctionN": 0.1518,
+    "Qop": 0.0129,
+    "sternW": 0.0924,
+    "warnCount": 2,
+    "infoCount": 19,
+    "warnHead": [
+      "stern stack does not fit: the ⌀17.8×17.6 can needs 25.1 mm below the lock plate and there is 23.4 — short by 1.7 mm, so the rotor would sit inside the motor. lower Cone height to ≤ 16 mm, or fit a can no longer than 16 mm, or raise Slot Z by 2 mm",
+      "stern stage cannot charge at 8500 rpm: the lowest KV that fits the ⌀48 bore is 2750 (EX1404 2750KV (4S) — lowest KV made in this band), making 3.1 V against the 11.8 V this pack needs. No pair in the catalogue works at this rpm. Fixes, in order of cost: raise Stern RPM to 32450 (a finer screw pitch — free), charge a 1S cell instead of 11.1 V, or boost the output (a converter decouples the match entirely)"
+    ],
+    "infoHead": [
+      "dome splits at z 90 (widest station): base + cap, 3-start bayonet, twist 60°, ⌀76 opening — the rotor goes in from the TOP, then the cap drops on (3 lugs through the 3 gaps, any of 3 positions) and twists 60° to the stop",
+      "core resonance 978 Hz vs blade-pass 708 Hz — tune Blades/RPM onto it for pulsed thrust (×1.10 available)",
+      "crown install: rotor drops in loose, motor bolts from below, shaft presses up into the hub (CA); spin-check before locking — full notes in README",
+      "screw tail: 12 mm of helical flight below the dome (+25 Pa in series) — Δp spread over 32 mm, dP/dz 7.0 Pa/mm",
+      "crown: tip ⌀71 at 8,500 rpm = 31 m/s · 3 nested shells ×2.65 head · depression 225 Pa directly against the nose skin · intake: 5-pillar window band rings the dome above the rotor (boundary-layer suction through the skin)"
+    ]
+  },
+  "parts": [
+    {
+      "name": "stern",
+      "solidCount": 20
+    },
+    {
+      "name": "nose-cap",
+      "solidCount": 11
+    },
+    {
+      "name": "nose-support",
+      "solidCount": 1
+    },
+    {
+      "name": "nose",
+      "solidCount": 37
+    },
+    {
+      "name": "crown",
+      "solidCount": 9
+    },
+    {
+      "name": "stern-rotor",
+      "solidCount": 9
+    }
+  ],
+  "totalVolume": 116241.1,
+  "validate": {
+    "msgCount": 0,
+    "msgHead": []
+  }
+}

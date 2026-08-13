@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "printers": {
+    "bambu_p2s": { "bedX": 256, "bedY": 256, "bedZ": 256, "nozzleMm": 0.4, "layerMinMm": 0.08, "layerMaxMm": 0.28 }
+  }
+}

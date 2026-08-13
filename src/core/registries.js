@@ -1,0 +1,82 @@
+// The registry JSONs (registries/*.json) are the canonical data. This loader imports the
+// generated data module (`ray registries --emit`) so it also works on plain static hosting,
+// where native browsers cannot import .json modules.
+import {
+    motorsData,
+    materialsData,
+    atmosphereData,
+    hardwareData,
+    printersData,
+} from './registries-data.js';
+
+/** Motor catalogue: id → motor data (extracted from src/kenodyne/catalog.js). */
+export const MOTORS = motorsData.motors;
+/** Measured-dimension overrides keyed by can family (from MOTOR_DIMS). */
+export const MOTOR_DIMS = motorsData.dims;
+
+/** @param {string} id @returns {object|null} motor entry or null if unknown */
+export function motor(id) {
+  return Object.prototype.hasOwnProperty.call(MOTORS, id) ? MOTORS[id] : null;
+}
+
+/** Material print profiles: id → density, mechanical limits, clearances. */
+export const MATERIALS = materialsData.materials;
+
+/** @param {string} id @returns {object|null} material profile or null if unknown */
+export function material(id) {
+  return Object.prototype.hasOwnProperty.call(MATERIALS, id) ? MATERIALS[id] : null;
+}
+
+/** ISA-1976 sea-level constants plus troposphere table (h = 0..5000 m, 500 m steps). */
+export const ISA = atmosphereData;
+
+/**
+ * Atmosphere state at altitude h (m) by linear interpolation between table rows.
+ * Clamped to the table bounds (0..5000 m). Returns { h, tK, pPa, rho }.
+ * @param {number} h
+ * @returns {{ h: number, tK: number, pPa: number, rho: number }}
+ */
+export function atmosphereAt(h) {
+  const rows = ISA.table;
+  if (h <= rows[0].h) return { ...rows[0], h };
+  const last = rows[rows.length - 1];
+  if (h >= last.h) return { ...last, h };
+  let i = 0;
+  while (i < rows.length - 1 && rows[i + 1].h <= h) i++;
+  const a = rows[i], b = rows[i + 1];
+  const f = (h - a.h) / (b.h - a.h);
+  return {
+    h,
+    tK: a.tK + f * (b.tK - a.tK),
+    pPa: a.pPa + f * (b.pPa - a.pPa),
+    rho: a.rho + f * (b.rho - a.rho),
+  };
+}
+
+/** Fastener registry: id → bolt / heat-set insert / nut geometry. */
+export const HARDWARE = hardwareData.fasteners;
+
+/** @param {string} id @returns {object|null} fastener entry or null if unknown */
+export function hardware(id) {
+  return Object.prototype.hasOwnProperty.call(HARDWARE, id) ? HARDWARE[id] : null;
+}
+
+/** Printer registry: id → bed size and slicing limits. */
+export const PRINTERS = printersData.printers;
+
+/** @param {string} id @returns {object|null} printer entry or null if unknown */
+export function printer(id) {
+  return Object.prototype.hasOwnProperty.call(PRINTERS, id) ? PRINTERS[id] : null;
+}
+
+/** @returns {{ motors: number, motorDims: number, materials: number, atmosphereRows: number, fasteners: number, printers: number }} */
+export function registrySummary() {
+  return {
+    motors: Object.keys(MOTORS).length,
+    motorDims: Object.keys(MOTOR_DIMS).length,
+    materials: Object.keys(MATERIALS).length,
+    atmosphereRows: ISA.table.length,
+    fasteners: Object.keys(HARDWARE).length,
+    printers: Object.keys(PRINTERS).length,
+  };
+}

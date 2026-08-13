@@ -1,0 +1,34 @@
+{
+  "name": "eagle-ray",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Eagle Ray drone + KENODYNE void-force motor — parametric STL generator",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "smoke": "node tools/smoke.mjs",
+    "cad": "node tools/cad-spike.mjs",
+    "ray": "node tools/ray.mjs",
+    "golden": "node tools/goldens.mjs"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.20.0",
+    "@jscad/io": "^2.4.14",
+    "@jscad/modeling": "^2.13.0",
+    "clipper-lib": "^6.4.2",
+    "manifold-3d": "^3.5.1",
+    "meshoptimizer": "^1.2.0",
+    "ml-matrix": "^6.15.0",
+    "occt-import-js": "^0.0.23",
+    "opencascade.js": "^1.1.1",
+    "three": "^0.185.1",
+    "three-bvh-csg": "^0.0.18",
+    "three-mesh-bvh": "^0.9.14",
+    "uplot": "^1.6.32"
+  },
+  "devDependencies": {
+    "vite": "^5.4.8"
+  }
+}

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>STL debug viewer</title>
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.185.1/build/three.module.js", "three/examples/jsm/": "https://unpkg.com/three@0.185.1/examples/jsm/" } }
+</script>
+<style>body{margin:0;background:#10101c;overflow:hidden}</style>
+</head>
+<body>
+<script type="module">
+// Headless STL inspection: /tools/view-stl.html?file=out/airframe/wing-skins.stl&az=30&el=20
+// Loads one or more comma-separated STLs, frames them, sets the camera from az/el (deg).
+// window.__VIEW_READY is set true after the first rendered frame so a driver can screenshot.
+import * as THREE from 'three';
+import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
+
+const q = new URLSearchParams(location.search);
+const files = (q.get('file') || 'out/airframe/wing-skins.stl').split(',');
+const az = (parseFloat(q.get('az') || '35'))*Math.PI/180;
+const el = (parseFloat(q.get('el') || '25'))*Math.PI/180;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x10101c);
+scene.add(new THREE.HemisphereLight(0xe8eeff, 0x202030, 1.1));
+const dl = new THREE.DirectionalLight(0xffffff, 1.2); dl.position.set(1, 2, 1.4); scene.add(dl);
+const dl2 = new THREE.DirectionalLight(0x8899ff, 0.5); dl2.position.set(-1.5, -1, -0.8); scene.add(dl2);
+
+const rend = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+rend.setSize(innerWidth, innerHeight);
+document.body.appendChild(rend.domElement);
+
+const loader = new STLLoader();
+const group = new THREE.Group();
+scene.add(group);
+const mats = [0x6fb1d8, 0xd8a86f, 0x8fd86f, 0xd86f8f, 0x9f8fd8];
+let done = 0;
+files.forEach((f, k) => loader.load('/' + f, g => {
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
+        color: mats[k % mats.length], roughness: 0.55, metalness: 0.05,
+        side: THREE.DoubleSide, flatShading: false }));
+    group.add(m);
+    if (++done === files.length) frame();
+}));
+
+function frame(){
+    const bb = new THREE.Box3().setFromObject(group);
+    const c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+    const R = Math.max(sz.x, sz.y, sz.z)*1.1;
+    const cam = new THREE.PerspectiveCamera(40, innerWidth/innerHeight, 1, R*10);
+    cam.position.set(c.x + R*Math.cos(el)*Math.cos(az), c.y + R*Math.sin(el), c.z + R*Math.cos(el)*Math.sin(az));
+    cam.lookAt(c);
+    rend.render(scene, cam);
+    window.__VIEW_READY = true;
+}
+</script>
+</body>
+</html>
