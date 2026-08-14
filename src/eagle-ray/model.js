@@ -24,7 +24,8 @@ const P = {
     // What is drawn. Every part of the airframe can be hidden independently, so an assembly can be
     // inspected the way it is built: skin off to see the passages, passages off to see the collar.
     show: { wing: true, ports: true, duct: true, floor: true, collar: true, nacelle: true,
-            motor: true, tail: true },
+            motor: true, tail: true, engine: true, avionics: true, wiring: true },
+    motorSpec: {},                                      // the device's motor group, so the viewport can draw the real engine
     // CROSS-SECTION. Half view drops one wing (the craft is a mirror pair, so one wing is the whole story);
     // a cut plane then slices whatever is left. `at` is in MODEL mm along the chosen axis.
     cut: { half: false, halfFlip: false, axis: 'off', at: 55, flip: false },

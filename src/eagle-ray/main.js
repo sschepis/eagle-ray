@@ -133,7 +133,8 @@ document.getElementById('p-an').checked = !!P.annot;
 document.getElementById('p-an').onchange = e => { P.annot = e.target.checked; render(); };
 
 const SHOWB = [['s-wing','wing'], ['s-ports','ports'], ['s-duct','duct'], ['s-floor','floor'],
-               ['s-collar','collar'], ['s-nac','nacelle'], ['s-motor','motor'], ['s-tail','tail']];
+               ['s-collar','collar'], ['s-nac','nacelle'], ['s-motor','motor'], ['s-tail','tail'],
+               ['s-eng','engine'], ['s-av','avionics'], ['s-wire','wiring']];
 function syncShow(){
     for (const [id, k] of SHOWB) document.getElementById(id).checked = P.show[k] !== false;
 }
@@ -802,6 +803,10 @@ loadP();
 {
     const dev = loadDevice();
     if (dev && dev.motor && dev.motor.motorD >= 14) P.motorD = dev.motor.motorD;
+    // the whole motor group rides along so the viewport can build the REAL engine
+    if (dev && dev.motor) P.motorSpec = { ...dev.motor };
+    if (dev && dev.motor && dev.motor.ductD >= 30) P.ductD = dev.motor.ductD;
+    if (dev && dev.motor && dev.motor.bodyL >= 60) P.motorLen = dev.motor.bodyL;
 }
 saveHold = false;
 // Every control that mirrors P has to be re-read after the load. syncShow() runs at its own definition site,

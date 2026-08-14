@@ -16,7 +16,7 @@ const KEEPOUT_MM = 4;
 
 // A run: label, polyline of {x, y, z} (model mm), gauges (conductors), fixed items
 // the path must not come within KEEPOUT of are checked separately.
-function wireRuns(m){
+export function wireRuns(m){
     const { P, WING } = m;
     const S2 = P.span/2;
     const floorY = ax => WING.gull(ax) + floorHalf(m, ax, 0.5);

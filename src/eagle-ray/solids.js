@@ -81,6 +81,7 @@ function mkModel(spec){
     // can) does not drive a full manta build; below that the A2212 default stands.
     if (mp.motorD >= 14) P.motorD = mp.motorD;
     if (mp.ductD >= 30) P.ductD = mp.ductD;           // the fitted engine's duct sets the barrel
+    if (mp.bodyL >= 60) P.motorLen = mp.bodyL;        // ...and its body length is the barrel run
     const ENG = {
         r: Math.max(P.motorD/2 + 3, (P.ductD || 58)/2 + 3),   // fitted duct (or can) + fairing wall
         len: () => P.motorLen,
@@ -168,7 +169,7 @@ function roofAt(m, ax, t){
 }
 
 // ───────────── Local rigid transforms (lib/solid has rotZ/mirrorZ only) ─────────────
-function rotX(s, ang){
+export function rotX(s, ang){
     const c = Math.cos(ang), n = Math.sin(ang);
     for (let i = 0; i < s.V.length; i += 3){
         const y = s.V[i+1], z = s.V[i+2];
@@ -411,7 +412,7 @@ export function bellcrankLayout(m, ax){
 }
 // The one hinge line the moving elevon and the shell's fixed knuckles share: the UPPER
 // shell's band mid-height at the rim row. Both halves call this, so the pin can thread.
-function elevonHingeY(m, ax){
+export function elevonHingeY(m, ax){
     const { WING } = m;
     const N2 = Math.max(1, Math.round(m.P.n) || 2);
     const { so, si } = shellSheets(WING, ax, elevonRimT(WING), N2);
@@ -1380,7 +1381,7 @@ function ductRunHealth(m){
 // stands proud of the wing underside — the central compartment for D3/D4 (battery, ESC,
 // avionics; the access hatch is D1.6 work) and the structure the sled pivots on.
 const POD = { pivotZ: 85 };
-function bodyPodProfile(m){
+export function bodyPodProfile(m){
     const zN = m.WING.zRootLE() - 6;                     // nose, just aft of the root LE
     // D5.5 loop: the tail bound now CLOGS at zN − 26 — with the engine riding
     // forward the nacelle would otherwise push the pod tail PAST its nose and
@@ -1412,7 +1413,7 @@ function bodyPodProfile(m){
     }
     return { pts, zN, zT, rMax, wall, axisY };
 }
-function podRadiusAt(pr, z){
+export function podRadiusAt(pr, z){
     // The profile's z values DESCEND nose→tail, so z lies in segment [i-1, i] when it is
     // still at or above pts[i].z. (The old `z <=` test matched the first — nose — segment
     // for nearly every station and extrapolated its slope backwards: at the sled's aft

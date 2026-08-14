@@ -3,7 +3,10 @@ import * as THREE from 'three';
 import { TAU, clamp } from '../lib/math.js';
 import { P, ENG, WING, DUCT, HULL } from './model.js';
 import { wingGeom, leStrip } from './geometry/wing.js';
-import { buildBodyPod, buildSled, buildElevons, buildAvionics, elevonBand, elevonRimT } from './solids.js';
+import { buildBodyPod, buildSled, buildElevons, buildAvionics, elevonBand, elevonRimT, mkModel } from './solids.js';
+import { installedComponents } from './components.js';
+import { buildEngineParts } from './engine-view.js';
+import { wireRuns } from './wiring.js';
 import { floorHalf, roofAt, plenumBox, wingBand, wallPlate, floorPlate, mouthBox } from './geometry/floor.js';
 import { loftFrames, ductBounds } from './geometry/ducts.js';
 import { scene } from './scene.js';
@@ -164,6 +167,49 @@ function build3D(S){
         const avMat = new THREE.MeshStandardMaterial({ color: 0x2e3748, roughness: 0.55, metalness: 0.2 });
         for (const s of [...av.camera, ...av.pitot, ...av.gps]) put(group, 'ports', new THREE.Mesh(toGeo(s), avMat));
     } catch (e){ console.warn('avionics viewport build failed:', e.message); }
+
+    // ───────────── THE ENGINE, THE HARDWARE, AND THE HARNESS ─────────────
+    // Everything that goes into the craft, drawn where it actually sits: the real
+    // KENODYNE (its own build, not a barrel), the bought components in their bays,
+    // and the wiring runs the keep-out check already routes. Each has its own
+    // toggle so the craft can be read empty, dressed, or as a wiring diagram.
+    {
+        const spec = { airframe: { ...P }, motor: { ...(P.motorSpec || {}) } };
+        const toGeo2 = s => {
+            const g2 = new THREE.BufferGeometry();
+            g2.setAttribute('position', new THREE.Float32BufferAttribute(s.V, 3));
+            g2.setIndex(Array.from(s.I));
+            g2.computeVertexNormals();
+            return g2;
+        };
+        try {
+            for (const p of buildEngineParts(spec)){
+                const mat = new THREE.MeshStandardMaterial({
+                    color: p.color != null ? p.color : 0x9fd6ff, roughness: 0.45, metalness: 0.35 });
+                for (const s of p.solids) put(group, 'engine', new THREE.Mesh(toGeo2(s), mat));
+            }
+        } catch (e){ console.warn('engine viewport build failed:', e.message); }
+        try {
+            const COL = { battery: 0x3fa34d, esc: 0xd94f3d, fc: 0x3d7bd9, rx: 0x6ad0ff,
+                          servo: 0xa8adba, camera: 0x1c1c22, gps: 0xe8e8f0 };
+            for (const c of installedComponents(spec)){
+                const col = COL[c.kind] != null ? COL[c.kind] : 0x8a8fa0;
+                const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.6, metalness: 0.15 });
+                for (const s of c.solids) put(group, 'avionics', new THREE.Mesh(toGeo2(s), mat));
+            }
+        } catch (e){ console.warn('component viewport build failed:', e.message); }
+        try {
+            const wMat = new THREE.MeshStandardMaterial({ color: 0xffb038, roughness: 0.8 });
+            const m2 = mkModel(spec);
+            for (const r of wireRuns(m2)){
+                const pts = r.pts.map(q => new THREE.Vector3(q.x, q.y, q.z));
+                if (pts.length < 2) continue;
+                const curve = new THREE.CatmullRomCurve3(pts);
+                const geo = new THREE.TubeGeometry(curve, Math.max(8, pts.length*6), 1.1, 6, false);
+                put(group, 'wiring', new THREE.Mesh(geo, wMat));
+            }
+        } catch (e){ console.warn('wiring viewport build failed:', e.message); }
+    }
     }
 
     // PORTS ON THE WING, top and bottom, at their real stations — the thing this page is now about.
