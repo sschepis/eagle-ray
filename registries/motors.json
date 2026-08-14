@@ -43,6 +43,45 @@
       "battV": 11.1,
       "massG": 57
     },
+    "e5550": {
+      "name": "E5550 850KV EDF-class ducted (4S)",
+      "outrunner": true,
+      "mountStyle": "cross",
+      "motorD": 55,
+      "motorL": 48,
+      "shaftD": 6,
+      "motorShaftL": 16,
+      "kv": 850,
+      "battV": 14.8,
+      "massG": 210,
+      "desc": "the D5.5-loop default: 61 mm shroud with T/W headroom for the rollup-scale craft"
+    },
+    "e5060": {
+      "name": "E5060 900KV EDF-class ducted (4S)",
+      "outrunner": true,
+      "mountStyle": "cross",
+      "motorD": 50,
+      "motorL": 45,
+      "shaftD": 6,
+      "motorShaftL": 16,
+      "kv": 900,
+      "battV": 14.8,
+      "massG": 175,
+      "desc": "the D5.5-loop default: a 56 mm shroud sized to actually lift this airframe"
+    },
+    "a3536": {
+      "name": "A3536 1100KV ducted (3S)",
+      "outrunner": true,
+      "mountStyle": "cross",
+      "motorD": 35.4,
+      "motorL": 36,
+      "shaftD": 5,
+      "motorShaftL": 12,
+      "kv": 1100,
+      "battV": 11.1,
+      "massG": 98,
+      "desc": "the D5.5-loop default: a 40 mm shroud that can actually carry this airframe"
+    },
     "coreless720": {
       "name": "7×20 coreless (1S, toy)",
       "outrunner": false,

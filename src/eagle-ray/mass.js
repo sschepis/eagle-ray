@@ -11,7 +11,7 @@
 // CG envelope gate fires: the target is unreachable with that pack.
 // ─────────────────────────────────────────────────────────────────────────────
 import { battery, esc, actuator, material, MOTORS } from '../core/registries.js';
-import { mkModel, buildAirframeParts } from './solids.js';
+import { mkModel, buildAirframeParts, SHELL_WALL } from './solids.js';
 import { diag } from '../core/diagnostics.js';
 
 // Exact closed-solid volume + centroid (tetrahedral sum over the triangle soup).
@@ -106,15 +106,16 @@ export function massRollup(spec, opts = {}){
     items.push({ kind: 'allowance', name: 'wiring + harness', massG: +wireMass.toFixed(1), cgZ: 0 });
 
     // THE BATTERY SOLVE (D3.3): the pack lands where the all-up CG hits the target.
-    const pack = battery(opts.batterySel || 'B3S850');
+    const packId = opts.batterySel || (spec && spec.airframe && spec.airframe.batterySel) || 'B3S1300';
+    const pack = battery(packId);
     const batMass = (pack && pack.massG) || 73;
     const zNose = WING.zRootLE();
     const targetZ = zNose - P.cgBelow;
-    const zN = WING.zRootLE() - 6, zT = m.DUCT.zTap() + m.DUCT.half() + 62;
+    const zN = WING.zRootLE() - 6, zT = Math.min(m.DUCT.zTap() + m.DUCT.half() + 62, zN - 26);
     let batteryZ = (targetZ*(M0 + batMass) - Mz0)/batMass;
     batteryZ = Math.max(zT + 12, Math.min(zN - 14, batteryZ));      // inside the pod, with clearance
     const reachable = Math.abs(batteryZ - (targetZ*(M0 + batMass) - Mz0)/batMass) < 1e-9;
-    items.push({ kind: 'battery', name: opts.batterySel || 'B3S850', massG: batMass, cgZ: +batteryZ.toFixed(1) });
+    items.push({ kind: 'battery', name: packId, massG: batMass, cgZ: +batteryZ.toFixed(1) });
     const totalMassG = M0 + batMass;
     const cgZ = (Mz0 + batMass*batteryZ)/totalMassG;
     return {
@@ -150,8 +151,8 @@ export function massCgFast(P, WING, DUCT){
     const rho = (material('pla') && material('pla').density) || 1.24;
     const S2 = P.span/2;
     const wingArea = S2*P.chord*0.82;
-    const printedVol = 2*wingArea*1.6*2                                   // both skins × 2 faces
-                     + 2*wingArea*0.5*1.6                                 // floor plates
+    const printedVol = 2*wingArea*SHELL_WALL*2                                   // both skins × 2 faces
+                     + 2*wingArea*0.5*SHELL_WALL                                 // floor plates
                      + (P.podR*2*Math.PI)*(WING.zRootLE() - 6 - (DUCT.zTap() + DUCT.half() + 62))*P.podWall
                      + 4000;                                              // nacelle/collar/sled allowance
     const items = [];
@@ -167,11 +168,11 @@ export function massCgFast(P, WING, DUCT){
         const zS = WING.zLE(0.4) - WING.chord(0.4)*0.30;
         M0 += mass; Mz0 += mass*zS;
     }
-    const pack = battery('B3S850');
+    const pack = battery(P.batterySel || 'B3S1300');
     const batMass = (pack && pack.massG) || 73;
     const targetZ = WING.zRootLE() - P.cgBelow;
     let batteryZ = (targetZ*(M0 + batMass) - Mz0)/batMass;
-    const zN = WING.zRootLE() - 6, zT = DUCT.zTap() + DUCT.half() + 62;
+    const zN = WING.zRootLE() - 6, zT = Math.min(DUCT.zTap() + DUCT.half() + 62, zN - 26);
     batteryZ = Math.max(zT + 12, Math.min(zN - 14, batteryZ));
     const totalMassG = M0 + batMass;
     const cgZ = (Mz0 + batMass*batteryZ)/totalMassG;

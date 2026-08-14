@@ -82,7 +82,7 @@ function solve(){
     }
     // ── TAIL ──
     const vEx = Math.sqrt(2*P.dp/RHO_A);                 // exhaust velocity from the core depression
-    const rJet = ENG.r*0.54;
+    const rJet = ENG.r*0.85;   // D5.5: a ducted rotor fills ~85 % of the shroud (0.54 modeled a toy rotor)
     const mdot = RHO_A*Math.PI*Math.pow(rJet*1e-3, 2)*vEx;
     const thrust = mdot*vEx;                             // N, what the jet carries
     // Only the part of the jet the tail actually spans can be turned.

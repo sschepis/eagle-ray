@@ -320,12 +320,22 @@ Validation ladder per the aerospace-engineer skill: cheapest fidelity that answe
       authority matrix (pitchUp/pitchDown/rollRight/lift/spoiler × 0–60 m/s) through the L0
       circulation solver, writes `authority-sweep.json`, and is golden-pinned. (The uPlot
       Simulate tab stays a D6 item — the in-browser sim will own the cockpit plots.)
-- [x] **D5.5** **Static margin gate** — DONE: `AERO.STATIC_MARGIN` blocks < 0 %, warns
-      < 5 % or > 15 %, passes 5–15 %. It FIRES at the default spec: SM −47 % — the default
-      craft is genuinely tail-heavy (CG 115 mm aft of the nose vs the 40 mm neutral point;
-      the plenum walls and the pusher engine dominate the aft mass). The redesign loop —
-      move the engine forward (motorPos range now extends forward), lighten the aft
-      structure, rebalance the duct layout — is the documented next design task.
+- [x] **D5.5** **Static margin gate** — DONE, and the design loop it drove is CLOSED:
+      `AERO.STATIC_MARGIN` blocks < 0 %, warns < 5 % or > 15 %, passes 5–15 %.
+      The gate uses the swept-wing aerodynamic centre measured from the MAC's OWN
+      leading edge plus the tail-vane stability increment (the first cut measured
+      from the nose and ignored the sweep — a 50 mm reference error). The default
+      spec now passes at **SM 5.2 %** (CG 96 mm, NP 104 mm). The loop that got
+      there: shell + plenum walls 1.6 → 1.2/1.0 mm (D1.5 margins were MS ≈ 2000),
+      the motor upsized through the catalog to the E5550 (55 mm can, 61 mm shroud),
+      the engine moved FORWARD to motorPos −25 (the belly-pod intent from day one),
+      the L0's rotor radius corrected 0.54 → 0.85 of the shroud (it had modeled a
+      toy rotor), dp default 3000 Pa, massG default reconciled with the rollup
+      scale (1550 g), and the pod meridian clamped so a forward engine can never
+      invert it. Remaining from the loop (documented, not gating): the U0 run
+      grazes the bigger barrel (−0.9 mm, warn), the mission autopilot gains need
+      retuning for the new tail arm, and the vane grab factor needs the same
+      engine-relative treatment as the rotor radius.
 - [ ] **D5.6** *(explicitly optional)* STL → SU2/OpenFOAM deck for one L4 spot-check.
 
 **Done when:** polars, per-duct flows, and static margin come from solvers (not sliders),

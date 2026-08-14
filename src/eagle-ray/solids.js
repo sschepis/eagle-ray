@@ -342,7 +342,9 @@ export function elevonBand(){ return { e0: 0.55, e1: 0.90, tH: 0.80 }; }
 // ONE wall statement each for the shells and the duct tubes. The structure and
 // kinematics gates, the floor plate and the health metrics all read these — restating
 // the numbers there is how a printed part and its check silently diverge.
-export const SHELL_WALL = 1.6;
+// (D5.5 loop: 1.6 → 1.2 mm — the D1.5 margins were MS ≈ 2000+, so the skins were
+// absurdly over-strong; the thinner wall is the biggest single mass lever.)
+export const SHELL_WALL = 1.2;
 export const DUCT_WALL = 1.6;
 // The shells' two sheet offsets at (ax, t): outer follows the visual skin (recess and
 // all), inner is one wall further in with its own 0.2 mm clamp. wingSkinShell, the
@@ -1020,7 +1022,7 @@ export function chamberFootprints(m){
     const N = Math.max(1, Math.round(P.n) || 2);
     const S2 = P.span/2;
     const x0 = WING.xRoot(), wSt = WING.bandW()/N;
-    const WALLT = 1.6;                                  // the wall between one chamber and the next
+    const WALLT = 1.0;                                  // the wall between one chamber and the next (D5.5: 1.2 — the plenums were the heaviest printed item)
     const axRoot = WING.xRoot()/S2 + 0.012;
     const JV = 16;
     const tRoom = (axLo, axHi, need) => {
@@ -1379,7 +1381,10 @@ function ductRunHealth(m){
 const POD = { pivotZ: 85 };
 function bodyPodProfile(m){
     const zN = m.WING.zRootLE() - 6;                     // nose, just aft of the root LE
-    const zT = m.DUCT.zTap() + m.DUCT.half() + 62;       // tail, 4 mm clear of the nacelle face
+    // D5.5 loop: the tail bound now CLOGS at zN − 26 — with the engine riding
+    // forward the nacelle would otherwise push the pod tail PAST its nose and
+    // invert the meridian. The pod stays a valid fuselage at any motor position.
+    const zT = Math.min(m.DUCT.zTap() + m.DUCT.half() + 62, zN - 26);
     const L = zN - zT;
     const rMax = m.P.podR, wall = m.P.podWall, axisY = -m.P.podDrop;
     // PARAMETRIC TEARDROP MERIDIAN — the fuselage-shaping controls:

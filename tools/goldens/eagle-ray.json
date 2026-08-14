@@ -2,44 +2,44 @@
   "N": 2,
   "stCount": 4,
   "q": 198.45,
-  "clBase": 0.046931,
-  "dpPl": 878,
-  "vJet": 37.8612,
-  "vEx": 53.5438,
-  "thrust": 0.9298,
-  "Ft": 0.0961,
-  "zCG": -7,
-  "MpT": 0.016737,
-  "alphaPT": 39.2594,
-  "cmuRef": 0.487697,
+  "clBase": 1.189792,
+  "dpPl": 1500,
+  "vJet": 49.4872,
+  "vEx": 69.9854,
+  "thrust": 12.6689,
+  "Ft": 0.4638,
+  "zCG": 13,
+  "MpT": 0.036689,
+  "alphaPT": 3.6644,
+  "cmuRef": 0.843003,
   "ducts": [
     {
       "duct": "U0",
-      "lengthMm": 99.5,
-      "areaMinMm2": 148.4,
-      "areaPortMm2": 148.4,
-      "barrelClearMm": 2.52
+      "lengthMm": 41.5,
+      "areaMinMm2": 236.8,
+      "areaPortMm2": 236.8,
+      "barrelClearMm": -0.87
     },
     {
       "duct": "L0",
-      "lengthMm": 119.9,
-      "areaMinMm2": 148.4,
-      "areaPortMm2": 148.4,
-      "barrelClearMm": 1.82
+      "lengthMm": 119.3,
+      "areaMinMm2": 236.8,
+      "areaPortMm2": 236.8,
+      "barrelClearMm": 0.32
     },
     {
       "duct": "U1",
-      "lengthMm": 123.1,
-      "areaMinMm2": 148.4,
-      "areaPortMm2": 148.4,
-      "barrelClearMm": 13.17
+      "lengthMm": 163.7,
+      "areaMinMm2": 189.3,
+      "areaPortMm2": 236.8,
+      "barrelClearMm": 12.47
     },
     {
       "duct": "L1",
-      "lengthMm": 123.3,
-      "areaMinMm2": 148.4,
-      "areaPortMm2": 148.4,
-      "barrelClearMm": 12.88
+      "lengthMm": 163.9,
+      "areaMinMm2": 189.3,
+      "areaPortMm2": 236.8,
+      "barrelClearMm": 12.17
     }
   ],
   "authority": [
@@ -48,10 +48,10 @@
       "at25mps": {
         "vAir": 20,
         "pattern": "pitchUp",
-        "dL_N": 0.356,
+        "dL_N": 8.363,
         "roll_Nm": 0,
-        "pitch_Nm": 0.0063,
-        "pitchAcc_rad_s2": 14.789,
+        "pitch_Nm": -0.0467,
+        "pitchAcc_rad_s2": -4.665,
         "rollAcc_rad_s2": 0,
         "latAcc_g": 0.55
       }
@@ -61,10 +61,10 @@
       "at25mps": {
         "vAir": 20,
         "pattern": "pitchDown",
-        "dL_N": -0.311,
+        "dL_N": -7.299,
         "roll_Nm": 0,
-        "pitch_Nm": -0.0055,
-        "pitchAcc_rad_s2": -12.907,
+        "pitch_Nm": 0.0408,
+        "pitchAcc_rad_s2": 4.072,
         "rollAcc_rad_s2": 0,
         "latAcc_g": -0.48
       }
@@ -74,11 +74,11 @@
       "at25mps": {
         "vAir": 20,
         "pattern": "rollRight",
-        "dL_N": 0.023,
-        "roll_Nm": 0.0402,
-        "pitch_Nm": 0.0004,
-        "pitchAcc_rad_s2": 0.941,
-        "rollAcc_rad_s2": 25.854,
+        "dL_N": 0.532,
+        "roll_Nm": 1.0001,
+        "pitch_Nm": -0.003,
+        "pitchAcc_rad_s2": -0.297,
+        "rollAcc_rad_s2": 27.417,
         "latAcc_g": 0.035
       }
     },
@@ -87,10 +87,10 @@
       "at25mps": {
         "vAir": 20,
         "pattern": "lift",
-        "dL_N": -0.311,
+        "dL_N": -7.299,
         "roll_Nm": 0,
-        "pitch_Nm": -0.0055,
-        "pitchAcc_rad_s2": -12.907,
+        "pitch_Nm": 0.0408,
+        "pitchAcc_rad_s2": 4.072,
         "rollAcc_rad_s2": 0,
         "latAcc_g": -0.48
       }
@@ -100,10 +100,10 @@
       "at25mps": {
         "vAir": 20,
         "pattern": "spoiler",
-        "dL_N": -0.486,
+        "dL_N": -11.404,
         "roll_Nm": 0,
-        "pitch_Nm": -0.0086,
-        "pitchAcc_rad_s2": -20.167,
+        "pitch_Nm": 0.0637,
+        "pitchAcc_rad_s2": 6.362,
         "rollAcc_rad_s2": 0,
         "latAcc_g": -0.75
       }

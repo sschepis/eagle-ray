@@ -2,20 +2,21 @@
 import { atmosphereAt } from '../core/registries.js';
 
 const P = {
-    dp: 1756, balance: 1.35, vAir: 18,
-    massG: 66, span: 500, chord: 180,     cgBelow: 115,
+    balance: 1.35, vAir: 18,
+    massG: 1550, span: 500, chord: 180,     cgBelow: 95,
+    dp: 3000,                                             // D5.5 loop: the core depression the rollup-scale craft needs
     tc: 17.5,                                           // max half-thickness, % of local chord
     leFull: 74,                                         // LE bluntness, 0 = knife edge, 100 = round nose
     n: 2, portOpen: 100, ccGain: 22,
     annot: false,                                       // force arrows + CG marker: analysis, not parts
     motorLen: 74,                                       // blue annulus → end of the exhaust cone
-    motorPos: 90,                                       // + moves the whole motor AFT of the root TE
+    motorPos: -25,                                      // D5.5 loop: the belly engine rides forward under the wing centre
     motorDrop: 31,                                      // engine axis BELOW the root centreline — belly pod
     podDrop: 6, podR: 24, podWall: 2,                   // the central teardrop pod: depth below camber,
     podMidT: 0.42, podNoseF: 1, podTailR: 0.75, podKeel: 0,  // max radius, wall — plus the fuselage
                                                              // shaping set: max-section station, nose
                                                              // fullness, tail fineness, keel blade
-    motorD: 28,                                         // D3.1: the shared device's motor can diameter (A2212)
+    motorD: 55,                                       // D3.1: the shared device motor can diameter (E5550 — D5.5 loop default)
                                                         // max radius, wall thickness (sled hinges on it)
     tailLen: 110, tailW: 22, tailDef: 8, tailAz: 0,
     elevonDef: 0,                                        // D2.7: TE down positive, ±25°

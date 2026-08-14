@@ -284,10 +284,30 @@ export function wingPolar(spec, opts = {}){
 // solution collapses toward zero lift as the mesh refines. The classical remedy
 // is the vortex-RING panel method (closed quadrilateral rings, wake legs only
 // off the trailing-edge row), which is the documented follow-up. Until then the
-// STATIC-MARGIN GATE uses the classical tailless-wing aerodynamic centre:
-// xNP = 25 % MAC — standard for flying wings without a tail surface.
+// STATIC-MARGIN GATE uses the classical swept-wing aerodynamic centre, measured
+// from the MAC's OWN leading edge (the LE sweeps back hard on this planform, so
+// 25 % of the MAC from the nose would be off by the sweep offset), plus the
+// tail vane's stability contribution — it sits in the jet with full authority.
 export function neutralPoint(spec){
-    return +(0.25*wingMAC(spec)).toFixed(1);
+    const m = mkModel(spec);
+    const { P, WING, ENG } = m;
+    const S2 = P.span/2;
+    const ax0 = WING.xRoot()/S2, ax1 = WING.xTip()/S2;
+    // MAC station: the spanwise centroid of the chord distribution
+    let num = 0, den = 0;
+    for (let i = 0; i < 200; i++){
+        const ax = ax0 + (ax1 - ax0)*(i + 0.5)/200;
+        const c = WING.chord(ax);
+        num += ax*c; den += c;
+    }
+    const axMAC = num/den;
+    const xNP_wing = WING.zRootLE() - (WING.zLE(axMAC) - 0.25*WING.chord(axMAC));
+    // the tail vane's contribution: a small tail far aft still moves the NP
+    const S = wingArea(spec);
+    const St = (P.tailLen || 110)*2*(P.tailW || 22)*0.62;
+    const lTail = Math.max(0, (WING.zLE(axMAC) - 0.25*WING.chord(axMAC)) - (ENG.zAft() - (P.tailLen || 110)*0.45));
+    const xNP = xNP_wing + St/S*lTail;
+    return +xNP.toFixed(1);
 }
 
 /**
