@@ -2,44 +2,44 @@
   "N": 2,
   "stCount": 4,
   "q": 198.45,
-  "clBase": 1.189792,
+  "clBase": 1.200348,
   "dpPl": 1500,
   "vJet": 49.4872,
   "vEx": 69.9854,
-  "thrust": 12.6689,
-  "Ft": 0.4638,
+  "thrust": 13.9457,
+  "Ft": 0.4866,
   "zCG": 13,
-  "MpT": 0.036689,
-  "alphaPT": 3.6644,
-  "cmuRef": 0.843003,
+  "MpT": 0.038493,
+  "alphaPT": 3.8447,
+  "cmuRef": 0.844182,
   "ducts": [
     {
       "duct": "U0",
-      "lengthMm": 41.5,
-      "areaMinMm2": 236.8,
-      "areaPortMm2": 236.8,
-      "barrelClearMm": -0.87
+      "lengthMm": 43.2,
+      "areaMinMm2": 246.7,
+      "areaPortMm2": 246.7,
+      "barrelClearMm": -1.47
     },
     {
       "duct": "L0",
-      "lengthMm": 119.3,
-      "areaMinMm2": 236.8,
-      "areaPortMm2": 236.8,
-      "barrelClearMm": 0.32
+      "lengthMm": 119.9,
+      "areaMinMm2": 246.7,
+      "areaPortMm2": 246.7,
+      "barrelClearMm": 0.18
     },
     {
       "duct": "U1",
-      "lengthMm": 163.7,
-      "areaMinMm2": 189.3,
-      "areaPortMm2": 236.8,
-      "barrelClearMm": 12.47
+      "lengthMm": 163.4,
+      "areaMinMm2": 188.7,
+      "areaPortMm2": 246.7,
+      "barrelClearMm": 12.41
     },
     {
       "duct": "L1",
-      "lengthMm": 163.9,
-      "areaMinMm2": 189.3,
-      "areaPortMm2": 236.8,
-      "barrelClearMm": 12.17
+      "lengthMm": 163.7,
+      "areaMinMm2": 188.7,
+      "areaPortMm2": 246.7,
+      "barrelClearMm": 12.1
     }
   ],
   "authority": [
@@ -50,8 +50,8 @@
         "pattern": "pitchUp",
         "dL_N": 8.363,
         "roll_Nm": 0,
-        "pitch_Nm": -0.0467,
-        "pitchAcc_rad_s2": -4.665,
+        "pitch_Nm": -0.0498,
+        "pitchAcc_rad_s2": -4.973,
         "rollAcc_rad_s2": 0,
         "latAcc_g": 0.55
       }
@@ -63,8 +63,8 @@
         "pattern": "pitchDown",
         "dL_N": -7.299,
         "roll_Nm": 0,
-        "pitch_Nm": 0.0408,
-        "pitchAcc_rad_s2": 4.072,
+        "pitch_Nm": 0.0435,
+        "pitchAcc_rad_s2": 4.34,
         "rollAcc_rad_s2": 0,
         "latAcc_g": -0.48
       }
@@ -75,10 +75,10 @@
         "vAir": 20,
         "pattern": "rollRight",
         "dL_N": 0.532,
-        "roll_Nm": 1.0001,
-        "pitch_Nm": -0.003,
-        "pitchAcc_rad_s2": -0.297,
-        "rollAcc_rad_s2": 27.417,
+        "roll_Nm": 1.0064,
+        "pitch_Nm": -0.0032,
+        "pitchAcc_rad_s2": -0.316,
+        "rollAcc_rad_s2": 27.591,
         "latAcc_g": 0.035
       }
     },
@@ -89,8 +89,8 @@
         "pattern": "lift",
         "dL_N": -7.299,
         "roll_Nm": 0,
-        "pitch_Nm": 0.0408,
-        "pitchAcc_rad_s2": 4.072,
+        "pitch_Nm": 0.0435,
+        "pitchAcc_rad_s2": 4.34,
         "rollAcc_rad_s2": 0,
         "latAcc_g": -0.48
       }
@@ -102,8 +102,8 @@
         "pattern": "spoiler",
         "dL_N": -11.404,
         "roll_Nm": 0,
-        "pitch_Nm": 0.0637,
-        "pitchAcc_rad_s2": 6.362,
+        "pitch_Nm": 0.0679,
+        "pitchAcc_rad_s2": 6.781,
         "rollAcc_rad_s2": 0,
         "latAcc_g": -0.75
       }

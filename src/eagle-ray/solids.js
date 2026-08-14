@@ -80,8 +80,9 @@ function mkModel(spec){
     // D3.1: the device's selected motor re-fits the barrel — but a toy motor (< 14 mm
     // can) does not drive a full manta build; below that the A2212 default stands.
     if (mp.motorD >= 14) P.motorD = mp.motorD;
+    if (mp.ductD >= 30) P.ductD = mp.ductD;           // the fitted engine's duct sets the barrel
     const ENG = {
-        r: P.motorD/2 + 3,                              // can half-diameter + fairing wall
+        r: Math.max(P.motorD/2 + 3, (P.ductD || 58)/2 + 3),   // fitted duct (or can) + fairing wall
         len: () => P.motorLen,
         zRef: () => WING.zRootLE() - P.chord*0.42,
         zMouth: () => ENG.zRef() - P.motorPos,

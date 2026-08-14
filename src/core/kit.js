@@ -21,11 +21,14 @@ export async function writeKit(outDir, info){
     let readme = '# Eagle Ray — assembly kit\n\n';
     readme += L(`Spec: ${spec && spec.specVersion ? 'DeviceSpec v' + spec.specVersion : 'default'} · generated ${new Date().toISOString().slice(0, 19).replace('T', ' ')}`);
     readme += L(`All-up mass **${rollup.totalMassG} g** · solved CG ${rollup.cg.z} mm (target ${rollup.targetZ} mm) · battery at z ${rollup.batteryZ} mm`);
-    readme += L(`Static margin **${sm.SM} %** (NP ${sm.xNP} mm · ${sm.MAC} mm MAC)${sm.SM < 5 ? ' — **RED: the craft is not flyable as spec\'d**' : ''}`);
+    readme += L(`Static margin **${sm.SM} %** (NP ${sm.xNP} mm · ${(+sm.MAC).toFixed(0)} mm MAC)${sm.SM < 5 ? ' — **RED: the craft is not flyable as spec\'d**' : ''}`);
     readme += '\n## Print parts\n\n| part | solids | volume mm³ | mass g |\n|---|---|---|---|\n';
     for (const p of parts){
         const item = rollup.items.find(i => i.name === p.name);
-        readme += L(`| ${p.name} | ${p.solidCount} | ${p.volumeMm3} | ${item ? item.massG : '—'} |`);
+        // the union rollup carries one printed line, so per-part mass falls back to
+        // volume × material density (marked est.) rather than printing a dash
+        const est = +(p.volumeMm3*0.001*1.24).toFixed(1);
+        readme += L(`| ${p.name} | ${p.solidCount} | ${p.volumeMm3} | ${item ? item.massG : est + ' est.'} |`);
     }
     readme += '\n## Print settings\n\n';
     readme += L('Material: PLA (registry profile) · 0.2 mm layers · 3 perimeters · 15 % gyroid infill');

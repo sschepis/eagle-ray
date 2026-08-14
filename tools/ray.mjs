@@ -21,6 +21,7 @@ const COMMANDS = {
   convert: 'migrate a legacy save to DeviceSpec JSON',
   preset: 'deep-diff two DeviceSpec JSON files',
   export: 'export geometry as STL/3MF from a DeviceSpec (--single: whole craft as one STL)',
+  'fit-engine': "size a KENODYNE to the drone's power needs (--apply writes it into the spec)",
   simulate: 'run a static operating-point report from a DeviceSpec',
   optimize: 'optimize a spec (not wired yet)',
 };
@@ -527,6 +528,33 @@ async function cmdExport(args) {
   }
 }
 
+
+// ═══ fit-engine: design a KENODYNE to the drone's stated power needs ═══
+async function cmdFitEngine(args) {
+  const specPath = args.find((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1] === '--out'));
+  const spec = await readValidSpec('fit-engine', specPath);
+  if (!spec) return;
+  const { engineFit } = await import('../src/kenodyne/fit.js');
+  const res = engineFit(spec, { twTarget: 1.25 });
+  const n = res.report.need, inv = res.report.inversions;
+  console.log(`drone: ${n.massG} g · cruise ${n.cruise} m/s · CL ${n.CL} · drag ${n.dragG} g · wants ${n.thrustNeedG} g (1.6x)`);
+  console.log(`belly: r ${res.report.envelope.rMax} mm x ${res.report.envelope.bodyL} mm run, duct up to \u2300${res.report.envelope.ductMax}`);
+  console.log(`search: ${res.report.evals} candidates, ${res.report.feasible} feasible`);
+  for (const t of res.report.top.slice(0, 3))
+    console.log(`  ${t.can} ${t.cells}S ${t.powerW}W ${t.impRpm} rpm x${t.stages} \u00b7 duct \u2300${t.ductD} throat \u2300${t.throatD}` +
+                ` \u2192 ${t.thrustG} g (T/D ${t.td}, climb ${t.climbDeg}\u00b0) \u00b7 ${t.dpOp} Pa \u00b7 ${t.engG} g \u00b7 ${t.blocks}b/${t.warns}w`);
+  for (const d of res.diagnostics) console.log(`  [${d.severity}] ${d.code}: ${d.hint}`);
+  if (res.motor && args.includes('--apply')) {
+    const out = { ...spec, motor: { ...spec.motor, ...res.motor } };
+    const dest = optsOut(args) || (specPath ? specPath.replace(/\.json$/, '') + '.fitted.json' : 'fitted.spec.json');
+    await writeFile(dest, JSON.stringify(out, null, 2) + '\n');
+    console.log(`applied \u2192 ${dest}`);
+  } else if (res.motor) {
+    console.log('(run with --apply to write the fitted motor group into a spec)');
+  }
+  if (!res.motor) process.exitCode = 1;
+}
+
 async function cmdSimulate(args) {
   // D6.5: --mission runs the scripted mission (spool → hover → transition →
   // cruise → land) through the 6-DOF sim + cascaded autopilot
@@ -626,6 +654,7 @@ const handlers = {
   preset: () => cmdPreset(args[0], args[1]),
   export: () => cmdExport(args),
   simulate: () => cmdSimulate(args),
+  'fit-engine': () => cmdFitEngine(args),
   optimize: () => cmdOptimize(),
 };
 

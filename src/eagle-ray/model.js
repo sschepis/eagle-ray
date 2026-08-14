@@ -16,7 +16,7 @@ const P = {
     podMidT: 0.42, podNoseF: 1, podTailR: 0.75, podKeel: 0,  // max radius, wall — plus the fuselage
                                                              // shaping set: max-section station, nose
                                                              // fullness, tail fineness, keel blade
-    motorD: 55,                                       // D3.1: the shared device motor can diameter (E5550 — D5.5 loop default)
+    motorD: 55, ductD: 58,          // D3.1/fit: the nacelle wraps the DUCT, the can only has to pass inside it                                       // D3.1: the shared device motor can diameter (E5550 — D5.5 loop default)
                                                         // max radius, wall thickness (sled hinges on it)
     tailLen: 110, tailW: 22, tailDef: 8, tailAz: 0,
     elevonDef: 0,                                        // D2.7: TE down positive, ±25°
@@ -49,7 +49,7 @@ const P = {
 // They were sliders until the wing rewrite made them irrelevant to the physics here; leaving them in
 // P would advertise a tunability that no longer exists.
 const ENG = {
-    get r(){ return P.motorD/2 + 3; },                  // D3.1: the device's motor can + fairing wall
+    get r(){ return Math.max(P.motorD/2 + 3, P.ductD/2 + 3); },   // the fitted engine's duct + fairing wall
     len: () => P.motorLen,                              // the barrel only — see P.motorLen
     zRef: () => WING.zRootLE() - P.chord*0.42,          // fixed station, so growing the root chord
     zMouth: () => ENG.zRef() - P.motorPos,              // doesn't drag the motor aft with it

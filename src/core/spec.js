@@ -76,7 +76,7 @@ export const SCHEMA = {
             E('motorTotalH', 'number', 25.3, 5.06, 126.5, 1.2144, 'mm', 'Motor total height'),
             E('dimTier', 'string', 'estimated', null, null, null, '', 'Dimension confidence tier'),
             E('dimSrc', 'string', 'catalogue estimate \u2014 no drawing in MOTOR_DIMS yet', null, null, null, '', 'Dimension source note'),
-            E('powerW', 'number', 10, 3, 220, 1, 'W', 'Power budget'),
+            E('powerW', 'number', 10, 3, 1200, 1, 'W', 'Power budget'),
             E('payloadG', 'number', 10, 5, 260, 5, 'g', 'Payload mass'),
             E('vaseMode', 'boolean', true, null, null, null, '', 'Vase-mode printing'),
             E('kv', 'number', 1000, 500, 32000, 100, '', 'Motor KV'),
