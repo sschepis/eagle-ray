@@ -20,7 +20,7 @@ const COMMANDS = {
   scaffold: 'generate a component folder from templates and register it',
   convert: 'migrate a legacy save to DeviceSpec JSON',
   preset: 'deep-diff two DeviceSpec JSON files',
-  export: 'export geometry as STL/3MF from a DeviceSpec',
+  export: 'export geometry as STL/3MF from a DeviceSpec (--single: whole craft as one STL)',
   simulate: 'run a static operating-point report from a DeviceSpec',
   optimize: 'optimize a spec (not wired yet)',
 };
@@ -355,12 +355,13 @@ async function cmdPreset(aPath, bPath) {
 }
 
 function parseExportArgs(argv) {
-  const opts = { stl: false, m3f: false, out: 'out/' };
+  const opts = { stl: false, m3f: false, out: 'out/', single: false };
   const positional = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--stl') opts.stl = true;
     else if (a === '--3mf') opts.m3f = true;
+    else if (a === '--single') opts.single = true;
     else if (a === '--out') opts.out = argv[++i];
     else if (a.startsWith('-')) continue;
     else positional.push(a);
@@ -481,7 +482,7 @@ async function cmdExport(args) {
     if (drone && typeof drone.exportDevice === 'function') {
       let res;
       try {
-        res = await drone.exportDevice(spec, { outDir, stl: opts.stl, m3f: opts.m3f });
+        res = await drone.exportDevice(spec, { outDir, stl: opts.stl, m3f: opts.m3f, single: opts.single });
       } catch (e) {
         console.log(`export: exportDevice failed: ${e.message}`);
         process.exitCode = 1;

@@ -65,7 +65,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { revolveZ, box, polyRing, sectorShell, prismZ, fixWinding, transXY, rotZ, mirrorZ } from '../lib/solid.js';
-import { stock, actuator, battery, esc } from '../core/registries.js';
+import { stock, actuator, battery, esc, camera, flightController } from '../core/registries.js';
 import { DEF } from './model.js';
 
 // ───────────── Derived-parameter model (local mirror of src/eagle-ray/model.js) ─────────────
@@ -159,7 +159,7 @@ function mkModel(spec){
 }
 
 // ───────────── Floor-band functions (mirror of geometry/floor.js, THREE-free) ─────────────
-function floorHalf(m, ax, t){
+export function floorHalf(m, ax, t){
     return Math.max(1.0, 0.12*m.WING.skinOff(ax, t));
 }
 function roofAt(m, ax, t){
@@ -583,6 +583,106 @@ function escBay(m){
     return solids;
 }
 
+// ───────────── avionics (D4): the electronics have homes now ─────────────
+// fc-bay (D4.1): FC20 shelf on the floor plate at 58 % chord — 30.5 mm stack
+// pattern, four TPU-grommet posts (printed bosses with clearance pockets), clear
+// of the impeller by the whole pod. camera-mount (D4.2): chin mount ahead of the
+// pod nose with the tilt wedge printed from camTilt (0–30°). pitot (D4.3): mast +
+// static port pad on the LE between stations. taps (D4.4): barbs on the chamber
+// roofs. gps/antenna (D4.5): dome clear of motor magnets + wingtip pods.
+function fcBay(m){
+    const { P, WING } = m;
+    const fc = flightController('FC20');
+    const L = fc ? fc.dimsMm[0] : 30, mt = fc ? fc.mountSpacingMm : 30.5;
+    const S2 = P.span/2, ax = 0.30, tF = 0.58;
+    const zF = WING.zLE(ax) - WING.chord(ax)*tF;
+    const yB = WING.gull(ax) + floorHalf(m, ax, tF);
+    const solids = [];
+    solids.push(box(S2*ax - L/2 - 1.5, S2*ax + L/2 + 1.5, yB, yB + 1.2, zF - L/2 - 1.5, zF + L/2 + 1.5));
+    for (const sx of [1, -1]) for (const sz of [1, -1]){
+        const x = S2*ax + sx*mt/2, z = zF + sz*mt/2;
+        solids.push(box(x - 2.5, x + 2.5, yB + 1.2, yB + 6.2, z - 2.5, z + 2.5));   // TPU post boss
+        solids.push(box(x - 1.6, x + 1.6, yB, yB + 1.2, z - 1.6, z + 1.6));          // mount pad
+    }
+    return solids;
+}
+function cameraMount(m){
+    const { P } = m;
+    const cam = camera('CAM_NANO');
+    const L = cam ? cam.dimsMm[0] : 19, H = cam ? cam.dimsMm[2] : 18, lens = cam ? cam.lensDiaMm : 8;
+    const pr = bodyPodProfile(m);
+    const tilt = (P.camTilt || 0)*Math.PI/180;
+    const solids = [];
+    // housing: the camera sits face-down-forward; the tilt wedge cants the whole chin
+    const zC = pr.zN + 6, yC = pr.axisY - podRadiusAt(pr, pr.zN) - 2 - H/2;
+    const house = box(-L/2 - 1.5, L/2 + 1.5, yC - H/2 - 1.5, yC + H/2 + 1.5, zC - L/2, zC + L/2);
+    transXY(house, 0, -yC, -zC);
+    rotX(house, tilt);
+    transXY(house, 0, yC, zC);
+    solids.push(house);
+    // lens shroud: a ring ahead of the housing, canted with it
+    const shroud = revolveZ([[lens/2, -4], [lens/2 + 1.6, -4], [lens/2 + 1.6, 6], [lens/2, 6]], 20);
+    rotY(shroud, Math.PI/2);
+    transXY(shroud, 0, yC, zC + L/2 + 2);
+    solids.push(shroud);
+    // mounting tongue onto the pod nose
+    solids.push(box(-6, 6, yC + H/2 - 2, yC + H/2 + 1.5, pr.zN - 8, pr.zN + 8));
+    return solids;
+}
+function pitotMast(m){
+    const { P, WING } = m;
+    const S2 = P.span/2, ax = 0.35;
+    const t = 0.03, c = WING.chord(ax), g = WING.gull(ax);
+    const z0 = WING.zLE(ax) - c*t;
+    const solids = [];
+    // mast: 1.6 mm tube protruding 14 mm ahead of the LE, on a skin pad
+    const tube = revolveZ([[0.8, -1], [0.8, 13], [0, 13]], 12);
+    rotY(tube, Math.PI/2);
+    transXY(tube, S2*ax, g + WING.skinOff(ax, t) - 1.2, z0 - 1);
+    solids.push(tube);
+    solids.push(box(S2*ax - 4, S2*ax + 4, g + WING.skinOff(ax, t) - 2.2, g + WING.skinOff(ax, t) - 0.4,
+                    z0 - 4, z0 + 4));
+    return solids;
+}
+function pressureTaps(m){
+    // D4.4: one barb per chamber roof, straight up from the roof crown — the
+    // control scheme runs on plenum ΔP, so the instrument IS the control signal.
+    const solids = [];
+    for (const st of chamberFootprints(m)){
+        const { WING } = m;
+        const ax = (st.ax0 + st.ax1)/2;
+        const t = (st.boxes[0][2] + st.boxes[0][3])/2;
+        const g = WING.gull(ax);
+        const yR = g + st.sgn*Math.max(floorHalf(m, ax, t) + 2, roofAt(m, ax, t) - 0.6);
+        const boss = revolveZ([[0, 0], [2.2, 0], [2.2, 3], [0, 3]], 12);
+        rotX(boss, Math.PI/2);
+        transXY(boss, (m.P.span/2)*ax, yR - 3*st.sgn/3, WING.zLE(ax) - WING.chord(ax)*t);
+        solids.push(boss);
+    }
+    return solids;
+}
+function gpsPuck(m){
+    const { P, WING } = m;
+    const S2 = P.span/2, ax = 0.10, t = 0.10;
+    const g = WING.gull(ax);
+    const yS = g + WING.skinOff(ax, t) + 0.5;
+    const z = WING.zLE(ax) - WING.chord(ax)*t;
+    const puck = revolveZ([[0, -3], [7, -3], [7, 1.5], [4, 3.5], [0, 4]], 24);
+    transXY(puck, S2*ax, yS, z);
+    const pods = [];
+    // wingtip antenna pods: VTX/RX housings at the tip LE, channels run inside
+    for (const sx of [1, -1]){
+        const axT = WING.xTip()/S2 - 0.02;
+        const zT = WING.zLE(axT) - WING.chord(axT)*0.05;
+        const pod2 = box(sx*S2*axT - 3, sx*S2*axT + 3, WING.gull(axT) - 1, WING.gull(axT) + 3,
+                         zT - 6, zT + 6);
+        pods.push(pod2);
+    }
+    return [puck, ...pods];
+}
+// the antenna/keep-out wiring check lives in wiring.js — the pods above are its
+// termination points.
+
 // ───────────── servo bays (D2.3): the flap actuators, mounted where they act ─────────────
 // One HK-5330 per FLAP (8 total — the chamber is only ~12 mm tall, so the servo lies
 // FLAT on the floor plate, shaft up; per-surface servos also match the aero model's
@@ -915,7 +1015,7 @@ function wallPlateSolid(m, sSign, p0, p1, sgn, thick){
 // The chamber footprint layout, shared by the plenum boxes and the duct runs so the two
 // can never disagree about where a chamber ends and its collector begins. Math is the
 // station layout from build3D, verbatim.
-function chamberFootprints(m){
+export function chamberFootprints(m){
     const { P, WING } = m;
     const N = Math.max(1, Math.round(P.n) || 2);
     const S2 = P.span/2;
@@ -1195,7 +1295,7 @@ function mirrorX(s){
 }
 // The gate pairs every collector runs between — one derivation feeding the printed tubes
 // AND the health metrics (keep in step with build.js's visual gates).
-function ductGates(m){
+export function ductGates(m){
     const { P, ENG, WING, DUCT } = m;
     const N = Math.max(1, Math.round(P.n) || 2);
     const S2 = P.span/2, yE = ENG.yAxis();
@@ -1312,6 +1412,7 @@ function sledPivot(m){
 }
 function bodyPod(m){
     const pr = bodyPodProfile(m);
+    const zSplit = pr.zN - (pr.zN - pr.zT)*0.28;         // D1.6: nose cap joint
     const prof = [...pr.pts];
     for (let i = pr.pts.length - 1; i >= 0; i--){        // inner wall, closed shell
         const [r, z] = pr.pts[i];
@@ -1320,6 +1421,13 @@ function bodyPod(m){
     const s = revolveZ(prof, 48);
     transXY(s, 0, pr.axisY, 0);
     const solids = [s];
+    // D1.6: the nose cap is a SEPARATE part — this shell gets a mating lip at the
+    // joint: the cap's inner wall slides inside the body's, so the battery bay
+    // forward end is serviced by pulling the cap.
+    solids.push(revolveZ([[Math.max(0.25, podRadiusAt(pr, zSplit) - pr.wall),
+                           zSplit], [podRadiusAt(pr, zSplit) + 1.4, zSplit],
+                          [podRadiusAt(pr, zSplit) + 1.4, zSplit + 4],
+                          [Math.max(0.25, podRadiusAt(pr, zSplit) - pr.wall), zSplit + 4]], 48));
     // sled swivel clevises: two lugs per side straddling each arm's knuckle, pin bores
     // drilled at assembly (AXLE_18 stock)
     const [py, pz] = sledPivot(m);
@@ -1328,6 +1436,34 @@ function bodyPod(m){
         const x1 = x0 + 3;
         solids.push(box(Math.min(x0, x1), Math.max(x0, x1),
                         py - 4.5, py + 6, pz - 5, pz + 5));
+    }
+    return solids;
+}
+// D1.6: the removable nose cap — the hatch. Its inner lip mates INSIDE the body's
+// joint lip; two M3 heat-set bosses pin it. The battery slides out forward with it.
+function podNose(m){
+    const pr = bodyPodProfile(m);
+    const zSplit = pr.zN - (pr.zN - pr.zT)*0.28;
+    const rSplit = podRadiusAt(pr, zSplit);
+    const prof = [];
+    for (const [r, z] of pr.pts) if (z >= zSplit) prof.push([r, z]);
+    if (prof.length === 0 || prof[prof.length - 1][1] !== zSplit)
+        prof.push([rSplit, zSplit]);
+    for (let i = prof.length - 1; i >= 0; i--){          // inner wall
+        const [r, z] = prof[i];
+        prof.push([Math.max(0.25, r - pr.wall), z]);
+    }
+    const s = revolveZ(prof, 48);
+    transXY(s, 0, pr.axisY, 0);
+    const solids = [s];
+    // the mating lip (inside the body's) + two M3 bosses on the underside joint
+    solids.push(revolveZ([[rSplit - pr.wall, zSplit], [rSplit, zSplit],
+                          [rSplit, zSplit - 4], [rSplit - pr.wall, zSplit - 4]], 48));
+    for (const sx of [1, -1]){
+        const boss = revolveZ([[0, 0], [2.4, 0], [2.4, 3.5], [0, 3.5]], 12);
+        rotX(boss, Math.PI/2);
+        transXY(boss, sx*12, pr.axisY - podRadiusAt(pr, zSplit + 2), zSplit + 2);
+        solids.push(boss);
     }
     return solids;
 }
@@ -1399,6 +1535,8 @@ export { mkModel, ductRunHealth };
 // spec-driven wrappers for the viewport, so screen and printer share one builder
 export function buildBodyPod(spec){ return bodyPod(mkModel(spec)); }
 export function buildSled(spec){ return sled(mkModel(spec)); }
+export function buildAvionics(spec){ const m = mkModel(spec);
+    return { camera: cameraMount(m), pitot: pitotMast(m), gps: gpsPuck(m) }; }
 // The elevons AS DEFLECTED: the print part is neutral, the visual rotates the body and
 // its horn about the hinge line by elevonDef (positive = TE down). The knuckles stay on
 // the hinge — they belong to the pin, not the surface.
@@ -1445,8 +1583,14 @@ export function buildAirframeParts(spec){
         { name: 'elevon-servos', solids: elevonServos(m) },
         { name: 'servo-bays',   solids: servoBays(m) },
         { name: 'body-pod',    solids: bodyPod(m) },
+        { name: 'pod-nose',    solids: podNose(m) },
         { name: 'battery-bay', solids: batteryBay(m) },
         { name: 'esc-bay',     solids: escBay(m) },
+        { name: 'fc-bay',      solids: fcBay(m) },
+        { name: 'camera-mount', solids: cameraMount(m) },
+        { name: 'pitot-mast',  solids: pitotMast(m) },
+        { name: 'pressure-taps', solids: pressureTaps(m) },
+        { name: 'gps-antenna', solids: gpsPuck(m) },
         { name: 'sled',         solids: sled(m) },
     ];
 }

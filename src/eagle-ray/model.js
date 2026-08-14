@@ -16,6 +16,7 @@ const P = {
                                                         // max radius, wall thickness (sled hinges on it)
     tailLen: 110, tailW: 22, tailDef: 8, tailAz: 0,
     elevonDef: 0,                                        // D2.7: TE down positive, ±25°
+    camTilt: 15,                                         // D4.2: chin camera tilt 0–30°
     // What is drawn. Every part of the airframe can be hidden independently, so an assembly can be
     // inspected the way it is built: skin off to see the passages, passages off to see the collar.
     show: { wing: true, ports: true, duct: true, floor: true, collar: true, nacelle: true,

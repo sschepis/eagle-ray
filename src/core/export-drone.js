@@ -24,6 +24,7 @@ import { buildAirframeParts } from '../eagle-ray/solids.js';
 import { massRollup, cgGate } from '../eagle-ray/mass.js';
 import { wingStructureCheck, ductHealthCheck } from '../eagle-ray/structure.js';
 import { flapKinematicsCheck, vaneActuationCheck, elevonActuationCheck } from '../eagle-ray/kinematics.js';
+import { wiringCheck } from '../eagle-ray/wiring.js';
 
 /**
  * Build and export the whole drone (motor kit + airframe print parts) from a
@@ -242,6 +243,12 @@ export async function exportDevice(spec, { outDir = 'out', stl = true, m3f = fal
                      batteryZ: rollup.batteryZ, reachable: rollup.reachable, items: rollup.items };
     summary.vane = vane;
     summary.elevon = elevon;
+    const wiring = wiringCheck(spec);
+    for (const d of wiring.diagnostics)
+        diags.push({ severity: d.severity, source: 'airframe.wiring', text: `${d.code}: ${d.hint}` });
+    console.log(`wiring: ${wiring.runs.length} runs · ${(wiring.totalLengthMm/1000).toFixed(2)} m · ` +
+                `${wiring.totalMassG.toFixed(1)} g · ${wiring.diagnostics.filter(d => d.severity !== 'info').length} finding(s)`);
+    summary.wiring = { runs: wiring.runs.length, lengthMm: wiring.totalLengthMm, massG: wiring.totalMassG };
     const summaryPath = join(outDir, 'summary.json');
     await writeFile(summaryPath, JSON.stringify({
         specVersion: (spec && spec.specVersion) ?? null,

@@ -56,7 +56,7 @@ const BIND = [['p-dp','dp',0], ['p-v','vAir',0], ['p-bal','balance',2], ['p-cc',
               ['p-dr','motorDrop',0],
               ['p-pdr','podDrop',0], ['p-pr','podR',0], ['p-pw','podWall',1],
               ['p-tl','tailLen',0], ['p-tw','tailW',0], ['p-td','tailDef',0], ['p-ta','tailAz',0],
-              ['p-ed','elevonDef',0]];
+              ['p-ed','elevonDef',0], ['p-ct','camTilt',0]];
 function syncOne(id, key, dec){
     const el = document.getElementById(id), lab = document.getElementById('v-' + id.slice(2));
     if (!el) return;                                     // stale cached HTML without this slider must

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { TAU, clamp } from '../lib/math.js';
 import { P, ENG, WING, DUCT, HULL } from './model.js';
 import { wingGeom, leStrip } from './geometry/wing.js';
-import { buildBodyPod, buildSled, buildElevons, elevonBand, elevonRimT } from './solids.js';
+import { buildBodyPod, buildSled, buildElevons, buildAvionics, elevonBand, elevonRimT } from './solids.js';
 import { floorHalf, roofAt, plenumBox, wingBand, wallPlate, floorPlate, mouthBox } from './geometry/floor.js';
 import { loftFrames, ductBounds } from './geometry/ducts.js';
 import { scene } from './scene.js';
@@ -153,10 +153,17 @@ function build3D(S){
         const sledMat = new THREE.MeshStandardMaterial({ color: 0x8a94a6, roughness: 0.6, metalness: 0.25 });
         try {
             for (const s of buildBodyPod(spec)) put(group, 'nacelle', new THREE.Mesh(toGeo(s), podMat));
-            for (const s of buildSled(spec)) put(group, 'nacelle', new THREE.Mesh(toGeo(s), sledMat));
-        } catch (e){
-            console.warn('pod/sled viewport build failed — drawing the rest of the drone without them:', e.message);
-        }
+        for (const s of buildSled(spec)) put(group, 'nacelle', new THREE.Mesh(toGeo(s), sledMat));
+    } catch (e){
+        console.warn('pod/sled viewport build failed — drawing the rest of the drone without them:', e.message);
+    }
+    // D4 avionics (the visible ones): chin camera, pitot mast, GPS + antenna pods —
+    // same solids the printer gets, so the screen shows exactly where they live.
+    try {
+        const av = buildAvionics({ airframe: { ...P } });
+        const avMat = new THREE.MeshStandardMaterial({ color: 0x2e3748, roughness: 0.55, metalness: 0.2 });
+        for (const s of [...av.camera, ...av.pitot, ...av.gps]) put(group, 'ports', new THREE.Mesh(toGeo(s), avMat));
+    } catch (e){ console.warn('avionics viewport build failed:', e.message); }
     }
 
     // PORTS ON THE WING, top and bottom, at their real stations — the thing this page is now about.

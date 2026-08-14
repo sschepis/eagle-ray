@@ -314,6 +314,34 @@ export const hardwareData = {
       "massG": 13,
       "desc": "headroom for 4S pulls"
     }
+  },
+  "cameras": {
+    "CAM_NANO": {
+      "name": "19 mm nano FPV cam",
+      "dimsMm": [19, 19, 18],
+      "massG": 12,
+      "lensDiaMm": 8,
+      "tiltRangeDeg": [0, 30],
+      "desc": "FPV nose camera, 0-30° tilt"
+    },
+    "CAM_MINI": {
+      "name": "14 mm micro FPV cam",
+      "dimsMm": [14, 14, 14],
+      "massG": 2.5,
+      "lensDiaMm": 5,
+      "tiltRangeDeg": [0, 30],
+      "desc": "ultralight micro camera"
+    }
+  },
+  "flightcontrollers": {
+    "FC20": {
+      "name": "20 mm stack FC",
+      "dimsMm": [30, 30, 7],
+      "mountSpacingMm": 30.5,
+      "mountHoleMm": 3,
+      "massG": 6,
+      "desc": "standard 30.5×30.5 stack footprint"
+    }
   }
 }
 ;

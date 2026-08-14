@@ -34,6 +34,7 @@ export const SCHEMA = {
             E('podR', 'number', 24, 12, 32, 1, 'mm', 'Central pod maximum radius'),
             E('podWall', 'number', 2, 1.2, 3, 0.2, 'mm', 'Central pod wall thickness'),
             E('elevonDef', 'number', 0, -25, 25, 1, '\u00b0', 'Elevon deflection (TE down positive)'),
+            E('camTilt', 'number', 15, 0, 30, 5, '\u00b0', 'Chin camera tilt'),
             E('motorPos', 'number', 90, 90, 180, 2, 'mm', 'Motor position (+ = aft of the root TE)'),
             E('motorDrop', 'number', 31, 0, 60, 1, 'mm', 'Engine axis below the root centreline (belly pod)'),
             E('tailLen', 'number', 110, 40, 220, 5, 'mm', 'Tail length'),

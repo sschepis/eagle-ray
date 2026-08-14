@@ -93,6 +93,22 @@ export function esc(id) {
   return Object.prototype.hasOwnProperty.call(ESCS, id) ? ESCS[id] : null;
 }
 
+/** Camera registry (D4.2): id → FPV module (dims, mass, lens, tilt range). */
+export const CAMERAS = hardwareData.cameras;
+
+/** @param {string} id @returns {object|null} camera entry or null if unknown */
+export function camera(id) {
+  return Object.prototype.hasOwnProperty.call(CAMERAS, id) ? CAMERAS[id] : null;
+}
+
+/** Flight-controller registry (D4.1): id → stack module (dims, mount pattern, mass). */
+export const FLIGHT_CONTROLLERS = hardwareData.flightcontrollers;
+
+/** @param {string} id @returns {object|null} flight-controller entry or null if unknown */
+export function flightController(id) {
+  return Object.prototype.hasOwnProperty.call(FLIGHT_CONTROLLERS, id) ? FLIGHT_CONTROLLERS[id] : null;
+}
+
 /** Printer registry: id → bed size and slicing limits. */
 export const PRINTERS = printersData.printers;
 
