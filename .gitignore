@@ -40,3 +40,4 @@ coverage/
 # Local tooling state
 .obotovs/
 .playwright-mcp/
+gasb1/
