@@ -55,9 +55,12 @@ function fitSternStack(){
                 let L = null;
                 try { L = computeLayout(P); } catch(e){ continue; }
                 if (!L) continue;
-                if (!closest || L.warn.length < closest.warns.length)
-                    closest = { warns: L.warn.slice(), name: m.name };
-                if (L.warn.length === 0){
+                // structured gate, not the string array (D0.3): warn-or-worse diags from
+                // the same sites — the stern-fit strings are already block diags upstream
+                const nBad = (L.diags || []).filter(d => d.severity !== 'info').length;
+                if (!closest || nBad < closest.nBad)
+                    closest = { warns: L.warn.slice(), name: m.name, nBad };
+                if (nBad === 0){
                     hit = { id, name: m.name, slotZ: P.slotZ, coneH: P.coneH, canL: m.motorL, kv: m.kv };
                     break;
                 }
@@ -587,7 +590,8 @@ function optEval(cand){
                 base = 100 + Math.min(w, P.winTarget)*10 + Math.max(0, w - P.winTarget) + Math.max(0, 60 - lo)*0.05;
             } else base = -(lo - hi);         // negative gap: smaller gap scores higher
         } else base = tw < P.twTarget ? tw : P.twTarget + L.suctionShare + tw*1e-3;
-        const blockFree = Array.isArray(L.diags) ? !hasBlock(L.diags) : L.warn.length === 0;
+        const nBad = Array.isArray(L.diags) ? L.diags.filter(d => d.severity !== 'info').length : L.warn.length;
+        const blockFree = Array.isArray(L.diags) ? !hasBlock(L.diags) : nBad === 0;
         let feasible = blockFree && L.suctionShare*100 >= P.minSuction
             && (P.optGoal !== 'window' || (L.vWindowLo > 0 && L.vWindowHi > L.vWindowLo));
         // Only now, on a candidate that would otherwise be ACCEPTED, pay for the mesh test.
@@ -630,8 +634,8 @@ function optEval(cand){
         // infeasible candidates stay comparable (the search can WALK through
         // warning territory) but always score below every feasible one
         const score = feasible ? 1000 + base
-            : base - 3*L.warn.length - 5*Math.max(0, P.minSuction/100 - L.suctionShare);
-        out = { tw, massG, suction: L.suctionShare, warnN: L.warn.length, warns: L.warn.slice(), feasible, score, winLo, winHi, foulCells,
+            : base - 3*nBad - 5*Math.max(0, P.minSuction/100 - L.suctionShare);
+        out = { tw, massG, suction: L.suctionShare, warnN: nBad, warns: L.warn.slice(), feasible, score, winLo, winHi, foulCells,
             noseW: L.noseW || 0, bore: L.rFlangeIn || 0, ductD: P.ductD, throatD: P.throatD, rMax: P.rMax, bodyL: P.bodyL,
             sternCharges: L.sternBemf === undefined ? null : L.sternBemf >= L.sternVneed,
             sternCan: L.sternCanName || null, sternV: L.sternBemf || 0, sternRpm: L.sternRpmUsed || 0,

@@ -57,6 +57,12 @@ async function computeEagleRay(){
     const { solve } = await import('../src/eagle-ray/aero.js');
     await import('../src/eagle-ray/model.js');
     const S = solve();
+    // DUCT-HEALTH PIN (D0.2): run length, min bore area, and barrel clearance per collector,
+    // from the same derivation the printed tubes use. A routing regression — a re-route, a
+    // gate change, a collar move — shows up here as a numeric diff instead of a bad render.
+    const { mkModel, ductRunHealth } = await import('../src/eagle-ray/solids.js');
+    const { defaults } = await import('../src/core/spec.js');
+    const ducts = ductRunHealth(mkModel(defaults()));
     return {
         N: S.N,
         stCount: S.st.length,
@@ -71,6 +77,7 @@ async function computeEagleRay(){
         MpT: round(S.MpT, 6),
         alphaPT: round(S.alphaPT),
         cmuRef: round(S.cmuRef, 6),
+        ducts,
     };
 }
 

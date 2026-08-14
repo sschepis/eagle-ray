@@ -11,5 +11,35 @@
   "zCG": 12,
   "MpT": 0.031668,
   "alphaPT": 74.2808,
-  "cmuRef": 0.492759
+  "cmuRef": 0.492759,
+  "ducts": [
+    {
+      "duct": "U0",
+      "lengthMm": 96.4,
+      "areaMinMm2": 227,
+      "areaPortMm2": 227,
+      "barrelClearMm": 0.92
+    },
+    {
+      "duct": "L0",
+      "lengthMm": 121.9,
+      "areaMinMm2": 227,
+      "areaPortMm2": 227,
+      "barrelClearMm": 0.42
+    },
+    {
+      "duct": "U1",
+      "lengthMm": 118.3,
+      "areaMinMm2": 189.4,
+      "areaPortMm2": 227,
+      "barrelClearMm": 12.6
+    },
+    {
+      "duct": "L1",
+      "lengthMm": 118.7,
+      "areaMinMm2": 189.4,
+      "areaPortMm2": 227,
+      "barrelClearMm": 12.3
+    }
+  ]
 }

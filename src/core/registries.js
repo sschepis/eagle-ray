@@ -61,6 +61,22 @@ export function hardware(id) {
   return Object.prototype.hasOwnProperty.call(HARDWARE, id) ? HARDWARE[id] : null;
 }
 
+/** Actuator registry (D2.1): id → micro servo (dims, torque, travel, spline, lugs). */
+export const ACTUATORS = hardwareData.actuators;
+
+/** @param {string} id @returns {object|null} actuator entry or null if unknown */
+export function actuator(id) {
+  return Object.prototype.hasOwnProperty.call(ACTUATORS, id) ? ACTUATORS[id] : null;
+}
+
+/** Raw-stock registry (D2.1): id → hinge pins, wheel axles, pushrod wire, horn plate. */
+export const HARDWARE_STOCK = hardwareData.stock;
+
+/** @param {string} id @returns {object|null} stock entry or null if unknown */
+export function stock(id) {
+  return Object.prototype.hasOwnProperty.call(HARDWARE_STOCK, id) ? HARDWARE_STOCK[id] : null;
+}
+
 /** Printer registry: id → bed size and slicing limits. */
 export const PRINTERS = printersData.printers;
 
@@ -78,5 +94,7 @@ export function registrySummary() {
     atmosphereRows: ISA.table.length,
     fasteners: Object.keys(HARDWARE).length,
     printers: Object.keys(PRINTERS).length,
+    actuators: Object.keys(ACTUATORS).length,
+    stock: Object.keys(HARDWARE_STOCK).length,
   };
 }

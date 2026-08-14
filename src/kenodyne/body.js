@@ -2,6 +2,7 @@
 import { TAU, clamp } from '../lib/math.js';
 import { revolveZ, box, fixWinding, sectorShell, helSector, rampSector, ribSweep, screwFlight, radialPlate, axialRib, helixSweep, mirrorZ, rotZ } from '../lib/solid.js';
 import { matFloor, rBody, CROWNISH } from './params.js';
+import { diag } from '../core/diagnostics.js';
 
 // ───────────── Build ─────────────
 function buildBody(P, L){
@@ -252,6 +253,9 @@ function buildBody(P, L){
                 + 'kept pulling apart. Raise R max, lower Nose fullness, or move Slot Z so the split lands on a '
                 + 'flatter station' + (CROWNISH(P.rotorType) ? ' (on a crown nose the intake band caps the lap too — '
                 + 'a taller dome above the split earns lap back)' : '') + '.');
+            if (!hReg && Array.isArray(L.diags))
+                L.diags.push(diag('MOTOR.CAP_REGISTER', 'warn', 'slotZ', +avail.toFixed(1),
+                    'nose cap gets no register band — raise R max, lower Nose fullness, or move Slot Z'));
             else L.info.push('nose\u21c4cap register: \u2300' + (2*rReg).toFixed(1) + ' spigot, ' + hReg.toFixed(1)
                 + ' mm of straight 360\u00b0 lap inside a \u2300' + (2*rB).toFixed(1) + ' bore \u2014 '
                 + FIT.toFixed(2) + ' mm radial clearance, so the cap slides ON and is held CONCENTRIC before '
@@ -395,7 +399,12 @@ function buildBody(P, L){
         const rimNom = !P.outrunner ? Math.max(P.motorD/2 + 4, 8)
             : P.mountStyle === 'micro' ? Math.max(P.motorD/2 + 2.5, 9, (L.rDisc || 0) + 1.8) : 22;   // 1.8 mm of rim outboard of the disc: the prong gussets root there
         const rimR = Math.min(rimNom, rBoreM - 3.6);   // receiver (rimR+3.2) must clear the spigot bore
-        if (rimR < rimNom - 0.05) L.warn.push('motor cartridge ⌀' + (2*rimNom).toFixed(0) + ' does not fit the spigot bore ⌀' + (2*rBoreM).toFixed(0) + ' — rim trimmed to ⌀' + (2*rimR).toFixed(0) + '; enlarge Duct ⌀ or fit a smaller motor');
+        if (rimR < rimNom - 0.05){
+            L.warn.push('motor cartridge ⌀' + (2*rimNom).toFixed(0) + ' does not fit the spigot bore ⌀' + (2*rBoreM).toFixed(0) + ' — rim trimmed to ⌀' + (2*rimR).toFixed(0) + '; enlarge Duct ⌀ or fit a smaller motor');
+            if (Array.isArray(L.diags))
+                L.diags.push(diag('MOTOR.CARTRIDGE_RIM', 'warn', 'motorD', +rimR.toFixed(1),
+                    'cartridge rim trimmed to fit the spigot bore — enlarge Duct ⌀ or fit a smaller motor'));
+        }
         if (P.outrunner && P.mountStyle === 'micro'){
             // EX1103-class micro mount: ⌀max(motorD+5,18) disc, 3 mm thick. Centre
             // bore ⌀4.6 hugs the bearing boss (sets concentricity); 3 KEYHOLE slots
@@ -841,10 +850,14 @@ function buildBody(P, L){
                 L.discFit[tag] = { bc: bcUsed, bcAsked: bc, holeD, ring: rHi - rBoreD, boreD: 2*rBoreD, note };
                 // A relieved bore is a routine internal adjustment; a moved bolt circle means the
                 // disc no longer matches the can's published pattern, which the user must check.
-                if (bcUsed !== bc)
+                if (bcUsed !== bc){
                     L.warn.push(tag + ' disc: the can\u2019s ' + bc + ' mm circle with \u2300' + holeD
                         + ' holes left only ' + askedRing.toFixed(2) + ' mm between slot and bore \u2014 unprintable, so the '
                         + note + '. The disc NO LONGER MATCHES the can\u2019s published pattern \u2014 check it before printing.');
+                    if (Array.isArray(L.diags))
+                        L.diags.push(diag('MOTOR.DISC_PATTERN', 'warn', 'bc', bcUsed,
+                            'bolt circle moved off the can\u2019s published pattern — check before printing'));
+                }
                 else if (note)
                     L.info.push(tag + ' disc: ' + note + ' to keep ' + RING_MIN.toFixed(1)
                         + ' mm of material between the bolt slots and the bore; the ' + bc
@@ -1046,8 +1059,12 @@ function buildBody(P, L){
             + (nF*turns*360).toFixed(0) + '\u00b0 total, so the flights tile a near-continuous helicoid) \u00b7 flight prints '
             + (tAx*k).toFixed(1) + ' mm thick perpendicular to its own surface.');
 
-        if (L.sternTperp < 1.2)
+        if (L.sternTperp < 1.2){
             L.warn.push('stern flight prints ' + L.sternTperp.toFixed(1) + ' mm thick perpendicular to its own surface — under 3 extrusions; raise Blade thick');
+            if (Array.isArray(L.diags))
+                L.diags.push(diag('MOTOR.STERN_FLIGHT_THIN', 'warn', 'vaneT', +L.sternTperp.toFixed(1),
+                    'stern flight under 3 extrusions perpendicular to its surface — raise Blade thick'));
+        }
         parts.push({ name: 'stern-rotor', color: 0x66ccbb, solids: ss });
     }
     return parts;

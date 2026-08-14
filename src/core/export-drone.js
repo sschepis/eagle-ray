@@ -21,16 +21,18 @@ import { buildSTLBuffer } from '../lib/stl.js';
 import { solidVolume } from '../lib/solid.js';
 import { unionSolidsManifold, solidsToJscad, jscadTo3MF } from './convert.js';
 import { buildAirframeParts } from '../eagle-ray/solids.js';
+import { wingStructureCheck, ductHealthCheck } from '../eagle-ray/structure.js';
+import { flapKinematicsCheck } from '../eagle-ray/kinematics.js';
 
 /**
  * Build and export the whole drone (motor kit + airframe print parts) from a
  * DeviceSpec. Writes STL (and optionally 3MF) files plus a summary.json, and
  * returns the written paths and the summary record.
  * @param {object} spec - DeviceSpec
- * @param {{outDir?: string, stl?: boolean, m3f?: boolean}} [opts]
+ * @param {{outDir?: string, stl?: boolean, m3f?: boolean, single?: boolean}} [opts]
  * @returns {Promise<{written: string[], summary: {motorParts: object[], airframeParts: object[], diags: object[], opPoint: object|null}}>}
  */
-export async function exportDevice(spec, { outDir = 'out', stl = true, m3f = false } = {}){
+export async function exportDevice(spec, { outDir = 'out', stl = true, m3f = false, single = false } = {}){
     const motorDir = join(outDir, 'motor');
     const frameDir = join(outDir, 'airframe');
     await mkdir(motorDir, { recursive: true });
@@ -88,7 +90,49 @@ export async function exportDevice(spec, { outDir = 'out', stl = true, m3f = fal
     // unionSolidsManifold throws unless each solid is a watertight 2-manifold
     // with status NoError; the genus is read off the unioned Manifold.
     const wasm = await getManifoldModule();
-    for (const p of buildAirframeParts(spec)){
+    const airframePartsList = buildAirframeParts(spec);
+    const allAirframeSolids = [];
+    for (const p of airframePartsList) for (const s of p.solids) allAirframeSolids.push(s);
+
+    // ───────────── SINGLE-SOLID ASSEMBLY (optional): the whole craft as one STL ─────────────
+    // Runs BEFORE the per-part audit: the audit's ~200 intermediate Manifolds would
+    // otherwise exhaust the wasm heap first. Every part boolean-unioned — hinge knuckles
+    // fuse into their hosts, the intentional mate overlaps vanish. Fallback: one file
+    // with all parts as separate solids, which still meets the single-file request.
+    if (single && allAirframeSolids.length){
+        const onePath = join(outDir, 'eagle-ray-single.stl');
+        try {
+            let acc = null;
+            for (const s of allAirframeSolids){
+                const m = new wasm.Manifold({
+                    numProp: 3,
+                    vertProperties: Float32Array.from(s.V),
+                    triVerts: Uint32Array.from(s.I),
+                });
+                acc = acc ? acc.add(m) : m;
+            }
+            const mesh = acc.getMesh();
+            const nv = mesh.vertProperties.length / mesh.numProp;
+            const pos = new Float32Array(nv*3);
+            for (let v = 0; v < nv; v++){
+                pos[v*3] = mesh.vertProperties[v*mesh.numProp];
+                pos[v*3 + 1] = mesh.vertProperties[v*mesh.numProp + 1];
+                pos[v*3 + 2] = mesh.vertProperties[v*mesh.numProp + 2];
+            }
+            await writeFile(onePath, Buffer.from(buildSTLBuffer([{
+                name: 'eagle-ray', solids: [{ V: pos, I: mesh.triVerts }],
+            }]).buf));
+            console.log(`single: whole craft boolean-unioned · ${acc.volume().toFixed(1)} mm³ · ${acc.numTri()} triangles · → ${onePath}`);
+        } catch (e){
+            await writeFile(onePath, Buffer.from(buildSTLBuffer([{
+                name: 'eagle-ray', solids: allAirframeSolids,
+            }]).buf));
+            console.warn(`single: boolean union failed (${e.message}) — wrote the un-unionised multi-solid file`);
+        }
+        written.push(onePath);
+    }
+
+    for (const p of airframePartsList){
         const union = await unionSolidsManifold(p.solids);
         let mm = null;
         for (const s of p.solids){
@@ -123,7 +167,36 @@ export async function exportDevice(spec, { outDir = 'out', stl = true, m3f = fal
         console.log(`airframe/${p.name}: manifold ${status} · union volume ${union.volume.toFixed(1)} mm³ · genus ${genus}`);
     }
 
-    const summary = { motorParts, airframeParts, diags, opPoint };
+    // ───────────── STRUCTURE (L0 wing-skin margins, D1.5) ─────────────
+    const structure = wingStructureCheck(spec);
+    for (const d of structure.diagnostics)
+        diags.push({ severity: d.severity, source: 'airframe.structure', text: `${d.code}: ${d.hint}` });
+    console.log(`structure: ${structure.values.material} · worst wing-skin MS ${structure.values.worst.ms} ` +
+                `at x=${structure.values.worst.xMm} mm (${structure.fidelity})`);
+
+    // ───────────── DUCT RUN HEALTH (D0.2 gate) ─────────────
+    const ductHealth = ductHealthCheck(spec);
+    for (const d of ductHealth.diagnostics)
+        diags.push({ severity: d.severity, source: 'airframe.ducts', text: `${d.code}: ${d.hint}` });
+    const worstClear = ductHealth.values.reduce((a, b) =>
+        (b.barrelClearMm ?? 99) < (a.barrelClearMm ?? 99) ? b : a);
+    console.log(`ducts: ${ductHealth.values.length} runs · tightest barrel clearance ` +
+                `${worstClear.barrelClearMm} mm (${worstClear.duct})` +
+                (ductHealth.diagnostics.length ? ` · ${ductHealth.diagnostics.length} finding(s)` : ''));
+
+    const summary = { motorParts, airframeParts, diags, opPoint, structure, ductHealth };
+
+    // (the SINGLE-SOLID ASSEMBLY runs earlier, before the per-part audit — see above —
+    // because the audit's intermediate Manifolds would exhaust the wasm heap first)
+
+    // ───────────── LINKAGE KINEMATICS (D2.4 sweep) ─────────────
+    const kinematics = flapKinematicsCheck(spec);
+    for (const d of kinematics.diagnostics)
+        diags.push({ severity: d.severity, source: 'airframe.kinematics', text: `${d.code}: ${d.hint}` });
+    console.log(`kinematics: flap full-open ${kinematics.values[0] ? kinematics.values[0].fullOpenDeg : '?'}° · arm sweep ` +
+                `${kinematics.values.map(v => v.armSweepDeg + '°').join('/')} · ` +
+                `${kinematics.diagnostics.filter(d => d.severity !== 'info').length} finding(s)`);
+    summary.kinematics = kinematics;
     const summaryPath = join(outDir, 'summary.json');
     await writeFile(summaryPath, JSON.stringify({
         specVersion: (spec && spec.specVersion) ?? null,
@@ -144,7 +217,7 @@ if (isMain){
     try {
         const { readFile } = await import('node:fs/promises');
         const spec = JSON.parse(await readFile(specPath, 'utf8'));
-        const res = await exportDevice(spec);
+        const res = await exportDevice(spec, { single: process.argv.includes('--single') });
         console.log(`export: wrote ${res.written.length} file(s)`);
         for (const w of res.written) console.log(`  ${w}`);
     } catch (e){

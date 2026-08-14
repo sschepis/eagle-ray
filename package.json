@@ -11,7 +11,8 @@
     "smoke": "node tools/smoke.mjs",
     "cad": "node tools/cad-spike.mjs",
     "ray": "node tools/ray.mjs",
-    "golden": "node tools/goldens.mjs"
+    "golden": "node tools/goldens.mjs",
+    "render-smoke": "node tools/render-smoke.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.20.0",
@@ -29,6 +30,7 @@
     "uplot": "^1.6.32"
   },
   "devDependencies": {
+    "playwright-core": "^1.62.1",
     "vite": "^5.4.8"
   }
 }

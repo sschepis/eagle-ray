@@ -40,18 +40,15 @@
 //   · motor internals    bore/rotor/exhaust cones in build3D: open dark fills
 //
 // APPROXIMATIONS vs build3D (visual-only → print-solid, listed deliberately):
-//   1. wing-skins: the root rib sits at the fairing rim (rFair), where the print
-//      nacelle — a full revolve — only meets the wing tangentially, so a wedge
-//      seam remains between nacelle top and wing root; and where the wing is too
-//      thin for the full slot depth, the slot floor thins to the 0.35 mm loft
-//      minimum (the through-cut feeding the vestibules is duct-system work).
+//   1. wing-skins: split into camber-parted half-shells (D1.4) with the root rib
+//      at the fairing rim (rFair); the floor plate is the parting part between
+//      the halves and is trimmed to fit inside the cavity.
 //   2. motor-pod: the bore is closed with a tapered inner wall (0.80R at the
 //      bore → 0.70R at the exhaust mouth); build3D leaves the bore open and
 //      fills it with the rotor/cones.
-//   3. nacelle: build3D clamps the upper side to the wing skin (DUCT.yCap);
-//      a revolve cannot — it is a full-radius belly pod that stands proud of
-//      the skin near the root TE. Also the front face is an open annulus onto
-//      the barrel in build3D; here the passage is a straight r+1.0 bore wall.
+//   3. nacelle: now the same clamped construction as build3D — a swept tube
+//      whose outer ring clamps to DUCT.yCap — instead of a proud revolve. The
+//      front face remains a straight r+1.0 bore wall (open annulus in build3D).
 //   4. collar: build3D's ring cylinder is open at the front; the revolve closes
 //      that annulus (the bosses stand on it). The back plate gets 1.2 mm of
 //      print thickness. Bosses/throats are exact annular-sector copies of the
@@ -68,6 +65,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { revolveZ, box, polyRing, sectorShell, prismZ, fixWinding, transXY, rotZ, mirrorZ } from '../lib/solid.js';
+import { stock, actuator } from '../core/registries.js';
 import { DEF } from './model.js';
 
 // ───────────── Derived-parameter model (local mirror of src/eagle-ray/model.js) ─────────────
@@ -131,6 +129,16 @@ function mkModel(spec){
         rMid: () => (DUCT.rIn() + DUCT.rOut())/2,
         half: () => 9,
         rFair: () => DUCT.rOut() + 4,
+        // the one ceiling on anything hung off the engine: the wing's own upper skin
+        // (mirror of model.js DUCT.yCap — keep in sync)
+        yCap: (x, z) => {
+            const S = P.span/2, ax = Math.min(0.98, Math.abs(x)/S);
+            const t = (WING.zLE(ax) - z)/WING.chord(ax);
+            if (t < 0 || t > 1) return Infinity;
+            const so = WING.skinOff(ax, t);
+            if (so < 7) return Infinity;
+            return WING.gull(ax) + so - 0.4;
+        },
         // Lower half reversed — see DUCT.sectorFor in model.js for why. The collar bosses below sweep every
         // (i, sgn) pair, so the set of azimuths is the same either way; this is kept in step so the two
         // definitions cannot drift once anything else reads it.
@@ -184,23 +192,53 @@ function motorPod(m){
     return s;
 }
 
-// ───────────── nacelle: closed revolve of build3D's fairing section ─────────────
+// ───────────── nacelle: fairing tube with its UPPER SIDE CLAMPED to the wing skin ─────────────
+// Not a revolve any more: a revolved drum stood up to 5 mm proud of the upper skin near the
+// root TE — exactly the "one wing from above" violation build3D's grid nacelle avoids. The
+// print nacelle is now the same construction: a swept tube (outer fairing ring, inner bore
+// wall, annular end caps) whose outer ring clamps every point to DUCT.yCap, so below the
+// wing it is a full-radius belly pod and under the skin it follows the skin.
 function nacelle(m){
     const { ENG, DUCT } = m;
     const yE = ENG.yAxis();
     const zT2 = DUCT.zTap(), zF2 = zT2 + DUCT.half(), zB2 = zT2 - DUCT.half();
-    const rf = DUCT.rFair();
-    const prof = [
-        [ENG.r + 1.2, zB2 - 16],
-        [rf*0.72, zB2 - 7],
-        [rf, zB2 - 1],
-        [rf, zF2 + 58],
-        [ENG.r + 1.0, zF2 + 58],
-        [ENG.r + 1.0, zB2 - 16],            // print closure: straight barrel passage
-    ];
-    const s = revolveZ(prof, 56);
-    transXY(s, 0, yE, 0);
-    return s;
+    const rf = DUCT.rFair(), rB = ENG.r + 1.0;
+    // outer meridian (breakpoints exactly, spans subdivided), aft cone → barrel fairing
+    const prof = [[ENG.r + 1.2, zB2 - 16], [rf*0.72, zB2 - 7], [rf, zB2 - 1], [rf, zF2 + 58]];
+    const zs = [], rs = [];
+    for (let p = 0; p < prof.length - 1; p++){
+        const [r0, z0] = prof[p], [r1, z1] = prof[p + 1];
+        const n = Math.max(1, Math.round(Math.abs(z1 - z0)/4));
+        for (let k = 0; k < n; k++){
+            const f = k/n;
+            zs.push(z0 + (z1 - z0)*f); rs.push(r0 + (r1 - r0)*f);
+        }
+    }
+    zs.push(prof[prof.length - 1][1]); rs.push(prof[prof.length - 1][0]);
+    const NZ = zs.length - 1, NA = 48, V = [], I = [];
+    for (let k = 0; k <= NZ; k++){
+        for (let a = 0; a < NA; a++){                    // outer ring, clamped to the skin
+            const th = 2*Math.PI*a/NA;
+            const x = rs[k]*Math.cos(th);
+            const y = Math.min(yE + rs[k]*Math.sin(th), DUCT.yCap(x, zs[k]));
+            V.push(x, y, zs[k]);
+        }
+        for (let a = 0; a < NA; a++){                    // bore ring (never reaches the skin)
+            const th = 2*Math.PI*a/NA;
+            V.push(rB*Math.cos(th), yE + rB*Math.sin(th), zs[k]);
+        }
+    }
+    const O = (k, a) => k*NA*2 + (a%NA), B = (k, a) => k*NA*2 + NA + (a%NA);
+    const quad = (a, b, c, d) => I.push(a, b, c, a, c, d);
+    for (let k = 0; k < NZ; k++) for (let a = 0; a < NA; a++){
+        quad(O(k, a), O(k, a + 1), O(k + 1, a + 1), O(k + 1, a));          // fairing wall
+        quad(B(k + 1, a), B(k + 1, a + 1), B(k, a + 1), B(k, a));          // bore wall
+    }
+    for (let a = 0; a < NA; a++){
+        quad(B(0, a), B(0, a + 1), O(0, a + 1), O(0, a));                  // aft annulus
+        quad(O(NZ, a), O(NZ, a + 1), B(NZ, a + 1), B(NZ, a));              // fore annulus
+    }
+    return fixWinding({ V: new Float32Array(V), I: new Uint32Array(I) });
 }
 
 // ───────────── collar: mount ring + back plate + webs + sector bosses/throats ─────────────
@@ -257,96 +295,268 @@ function tailVane(m){
     return [vane, socket];
 }
 
-// ───────────── wing skins: hollow loft shells carrying the LE slot recesses ─────────────
-// Four layers per (span, chord) cell — upper-outer, upper-inner, lower-inner, lower-outer —
-// so the shell is a closed solid of wall thickness tWall everywhere: upper and lower skins,
-// LE/TE edge walls, and root/tip ribs. The outer layer is the visual skin 1:1, recess and
-// all, so the slot channels are part of the printed surface. The inner layer clamps to
-// 0.2 mm — deliberately NOT the 0.35 mm outer clamp, so the two layers never coincide and
-// the knife-edge LE/TE stay non-degenerate; the wall simply tapers toward the edges, as a
-// sharp airfoil edge must. The root cut sits at the nacelle fairing's rim (rFair): the
-// nacelle solid owns the centre, the wing skins run from there to the tip. Where the slot
-// floor is thinner than the wall (thin outboard sections), the floor thins toward the
-// clamp instead of inverting — the through-cut that feeds the vestibules belongs to the
-// duct system, not the skin shell.
-function wingSkinSolid(m, sgnX){
-    const { P, WING, DUCT } = m;
-    const S = P.span/2, N = 100, M = WING.tRows, tWall = 1.6;
+// ───────────── elevons (D2.7): the TE control band, shared by shells and bodies ─────────────
+// One control surface per wing on the empty trailing-edge band aft of the plenums: hinge
+// at 80 % chord (the aft chamber ends at 74 %, so the bay clears every duct), outboard
+// span for roll arm. These numbers are the single statement both the shell cutouts and
+// the elevon bodies read — keep the build.js hinge-seam markers in step.
+export function elevonBand(){ return { e0: 0.55, e1: 0.90, tH: 0.80 }; }
+// The elevon body: a full-thickness closed grid riding the wing's own surfaces, 0.4 mm
+// of hinge/side clearance inside its bay and a hair (0.1 mm) under the shell surface.
+// Hinge bores wait for D2's actuator selection, like the port flaps.
+// HINGE HARDWARE (D2.2): a barrel knuckle — annular solid, axle along the span, bore from
+// the stock registry. The fixed and moving halves of a hinge share one hinge line; the
+// pin (cut to length from the same stock entry) threads both.
+// ONE wall statement each for the shells and the duct tubes. The structure and
+// kinematics gates, the floor plate and the health metrics all read these — restating
+// the numbers there is how a printed part and its check silently diverge.
+export const SHELL_WALL = 1.6;
+export const DUCT_WALL = 1.6;
+// The shells' two sheet offsets at (ax, t): outer follows the visual skin (recess and
+// all), inner is one wall further in with its own 0.2 mm clamp. wingSkinShell, the
+// floor plate, the hinge line and the structure gate all read THIS — the half-shell
+// parting fit is only as good as their agreement.
+export function shellSheets(WING, ax, t, N2){
+    const so = Math.max(0.35, WING.skinOff(ax, t) - WING.recess(ax, t, N2));
+    const si = Math.max(0.2, so - SHELL_WALL);
+    return { so, si };
+}
+// The servo tray's own numbers, and the arm-pivot height they stack up to — the D2.4
+// kinematics sweep must swing the arm about the point servoBays actually prints.
+export const SERVO_TRAY = { tS: 0.30, wall: 1.6 };
+export function servoArmPivotY(m, ax){
+    const sv = actuator('SV_HK5330');
+    const W = sv ? sv.dimsMm[1] : 8;
+    return m.WING.gull(ax) + floorHalf(m, ax, SERVO_TRAY.tS) + SERVO_TRAY.wall + W + 1.5;
+}
+// The flap pushrod horn, stated ONCE for the printed part (portFlaps) and the D2.4
+// sweep: a HORN_08 plate standing 0.7–2.9 mm inside the flap's aft-lip skin, at 20 %
+// of the flap chord aft of the forward lip; the pushrod hole is mid-plate.
+export function flapHornPoint(m, axH, sgn){
+    const { WING } = m;
+    const tA = WING.tSlot[0], tB = WING.tSlot[1];
+    const yFlap = WING.gull(axH) + sgn*WING.skinOff(axH, tB);
+    const zHorn = WING.zLE(axH) - WING.chord(axH)*(tA + (tB - tA)*0.20);
+    return { yFlap, zHorn, yHole: yFlap - sgn*1.8 };
+}
+// The one hinge line the moving elevon and the shell's fixed knuckles share: the UPPER
+// shell's band mid-height at the rim row. Both halves call this, so the pin can thread.
+function elevonHingeY(m, ax){
+    const { WING } = m;
+    const N2 = Math.max(1, Math.round(m.P.n) || 2);
+    const { so, si } = shellSheets(WING, ax, elevonRimT(WING), N2);
+    return WING.gull(ax) + (so + si)/2;
+}
+function hingeKnuckle(x, y, z, L, stockId){
+    const st = stock(stockId);
+    const rB = st ? st.boreMm/2 : 0.75;
+    const rO = Math.max(2.2, rB + 1.2);
+    const s = revolveZ([[rB, -L/2], [rO, -L/2], [rO, L/2], [rB, L/2]], 16);
+    rotY(s, Math.PI/2);
+    transXY(s, x, y, z);
+    return s;
+}
+// The shell's elevon rim sits on a grid row, not exactly at the band's tH — the single
+// number both shell cutouts and hinge hardware must agree on. The rim is the FORE EDGE
+// of the first cut-through cell, and a cell is cut by its MIDPOINT — the same predicate
+// the shell's cellOpen uses. (Testing grid LINES against tH instead landed one row aft:
+// the knuckles floated inside the open bay and the "1 mm" hinge gap was really ~6 mm.)
+export function elevonRimT(WING){
+    const { tH } = elevonBand();
+    for (let j = 0; j < WING.tRows; j++)
+        if ((WING.tAt(j) + WING.tAt(j + 1))/2 >= tH) return WING.tAt(j);
+    return 0.995;
+}
+function elevonSolid(m, sSign){
+    const { P, WING } = m;
+    const S = P.span/2;
+    const { e0, e1 } = elevonBand();
+    const clAx = 0.4/S;
+    const tRim = elevonRimT(WING);
+    const NX = 8, NZ = 5, V = [], I = [];
+    const ax0 = e0 + clAx, ax1 = e1 - clAx;
+    const RW = NZ + 1, PLANE = (NX + 1)*RW;
+    for (let side = 0; side < 2; side++){
+        for (let i = 0; i <= NX; i++){
+            const ax = ax0 + (ax1 - ax0)*i/NX;
+            const c = WING.chord(ax), zL = WING.zLE(ax), g = WING.gull(ax);
+            const t0 = tRim + 1/c;                     // fore face 1 mm aft of the shell rim — hinge gap
+            for (let j = 0; j <= NZ; j++){
+                const t = t0 + (0.995 - t0)*j/NZ;
+                const so = Math.max(0.25, WING.skinOff(ax, t) - 0.1);
+                V.push(sSign*S*ax, g + (side === 0 ? so : -so), zL - c*t);
+            }
+        }
+    }
+    const at = (side, i, j) => side*PLANE + i*RW + j;
+    for (let i = 0; i < NX; i++) for (let j = 0; j < NZ; j++){
+        I.push(at(0, i, j), at(0, i + 1, j), at(0, i + 1, j + 1));
+        I.push(at(0, i, j), at(0, i + 1, j + 1), at(0, i, j + 1));
+        I.push(at(1, i, j), at(1, i + 1, j + 1), at(1, i + 1, j));
+        I.push(at(1, i, j), at(1, i, j + 1), at(1, i + 1, j + 1));
+    }
+    for (let i = 0; i < NX; i++){                       // hinge (fore) and TE (aft) walls
+        I.push(at(0, i, 0), at(1, i, 0), at(1, i + 1, 0));
+        I.push(at(0, i, 0), at(1, i + 1, 0), at(0, i + 1, 0));
+        I.push(at(0, i, NZ), at(0, i + 1, NZ), at(1, i + 1, NZ));
+        I.push(at(0, i, NZ), at(1, i + 1, NZ), at(1, i, NZ));
+    }
+    for (let j = 0; j < NZ; j++){                       // inboard and outboard walls
+        I.push(at(0, 0, j), at(0, 0, j + 1), at(1, 0, j + 1));
+        I.push(at(0, 0, j), at(1, 0, j + 1), at(1, 0, j));
+        I.push(at(0, NX, j), at(1, NX, j), at(1, NX, j + 1));
+        I.push(at(0, NX, j), at(1, NX, j + 1), at(0, NX, j + 1));
+    }
+    return fixWinding({ V: new Float32Array(V), I: new Uint32Array(I) });
+}
+function elevons(m){
+    const { WING } = m;
+    const S = m.P.span/2;
+    const { e0, e1 } = elevonBand();
+    const clAx = 0.4/S;
+    const tRim = elevonRimT(WING);
+    const out = [];
+    for (const sSign of [1, -1]){
+        out.push(elevonSolid(m, sSign));
+        // fore knuckles on the hinge line — elevonHingeY, the same statement the shell's
+        // fixed knuckles read, so one straight pin threads both halves
+        for (const u of [0.2, 0.5, 0.8]){
+            const ax = e0 + clAx + (e1 - clAx - (e0 + clAx))*u;
+            out.push(hingeKnuckle(sSign*S*ax, elevonHingeY(m, ax),
+                                  WING.zLE(ax) - WING.chord(ax)*tRim, 3, 'PIN_10'));
+        }
+    }
+    return out;
+}
+
+// ───────────── servo bays (D2.3): the flap actuators, mounted where they act ─────────────
+// One HK-5330 per FLAP (8 total — the chamber is only ~12 mm tall, so the servo lies
+// FLAT on the floor plate, shaft up; per-surface servos also match the aero model's
+// independent top/bottom port states). The tray is registry-dimensioned: pocket walls at
+// the servo's own dims, lug bosses at its mount spacing. Upper trays sit on the floor
+// plate, lower ones are the mirror about the camber. The servo arm (drawn, spline bore
+// drilled at assembly) reaches forward toward the flap horn; the pushrod is ROD_06 stock.
+function mirrorAboutCamber(s, m){
+    const S2 = m.P.span/2;
+    for (let i = 0; i < s.V.length; i += 3)
+        s.V[i + 1] = 2*m.WING.gull(Math.min(0.98, Math.abs(s.V[i])/S2)) - s.V[i + 1];
+    return fixWinding(s);
+}
+function servoBays(m){
+    const { WING } = m;
+    const S2 = m.P.span/2;
+    const sv = actuator('SV_HK5330');
+    const L = sv.dimsMm[0], W = sv.dimsMm[1], H = sv.dimsMm[2], mnt = sv.mountSpacingMm;
+    const tS = SERVO_TRAY.tS, wall = SERVO_TRAY.wall;
+    const solids = [];
+    for (const st of chamberFootprints(m)){
+        // Lower stations get the upper tray MIRRORED about the camber: same footprint,
+        // hung under the septum, arm reaching down toward the lower flap horn. (The skip
+        // that used to sit here cited this mirror without performing it — the printed
+        // craft had 4 trays for 8 flaps and the lower flaps were undriven.)
+        const ax = (st.ax0 + st.ax1)/2;
+        const c = WING.chord(ax), g = WING.gull(ax), zS = WING.zLE(ax) - c*tS;
+        const yBase = g + floorHalf(m, ax, tS);
+        for (const sgnX of [1, -1]){
+            const x = sgnX*S2*ax;
+            const tray = [];
+            // floor slab, two side rails, aft wall (open forward: arm + wires)
+            tray.push(box(x - L/2 - wall, x + L/2 + wall, yBase, yBase + wall, zS - H/2 - wall, zS + H/2 + wall));
+            tray.push(box(x - L/2 - wall, x - L/2, yBase, yBase + wall + W, zS - H/2 - wall, zS + H/2 + wall));
+            tray.push(box(x + L/2, x + L/2 + wall, yBase, yBase + wall + W, zS - H/2 - wall, zS + H/2 + wall));
+            tray.push(box(x - L/2 - wall, x + L/2 + wall, yBase, yBase + wall + W, zS + H/2, zS + H/2 + wall));
+            // lug bosses at the servo's mount holes (screws go DOWN through the lugs)
+            for (const s of [1, -1]){
+                const boss = revolveZ([[0, 0], [2.2, 0], [2.2, wall + 1.4], [0, wall + 1.4]], 12);
+                rotX(boss, Math.PI/2);                   // axis vertical
+                transXY(boss, x, yBase, zS + s*mnt/2);
+                tray.push(boss);
+            }
+            // the servo arm: 6 mm reach forward from the spline toward the flap horn — kept
+            // SHORT so the arm swings ~11° for full flap travel (the D2.4 sweep; a longer
+            // arm leaves servo resolution fighting a 7° control range)
+            tray.push(box(x - 1.5, x + 1.5, yBase + wall + W, yBase + wall + W + 3, zS + 1, zS + 7));
+            for (const s of tray) solids.push(st.sgn < 0 ? mirrorAboutCamber(s, m) : s);
+        }
+    }
+    return solids;
+}
+
+// ───────────── wing skins: camber-split half shells (D1.4 print segmentation) ─────────────
+// The 500 mm craft splits in half at the root (each side is its own print), and each side
+// splits again ALONG THE FLOOR — the camber parting plane, following the leading and
+// trailing edges — so every shell prints cavity-open with no internal supports, and the
+// floor plate installs between the halves at assembly. A half-shell is therefore a curved
+// SLAB, not a closed airfoil ring: outer sheet (the visual skin 1:1, recess and all),
+// cavity-facing sheet offset tWall inward, LE/TE edge bands, root/tip ribs, and rim-sealed
+// slot through-cuts. The inner offset clamps to 0.2 mm — deliberately NOT the 0.35 mm
+// outer clamp, so the sheets never coincide and the knife-edge LE/TE stay non-degenerate.
+// The root cut sits at the nacelle fairing's rim (rFair): the nacelle owns the centre.
+function wingSkinShell(m, sgnX, sgn){    const { P, WING, DUCT } = m;
+    const S = P.span/2, N = 100, M = WING.tRows;
     const N2 = Math.max(1, Math.round(P.n) || 2);
     const ax0 = DUCT.rFair()/S, ax1 = WING.xTip()/S;
     const V = [], I = [];
-    const cols = M + 1;                                 // vertices are CELL-major: 4 layers per (i, j)
-    const at = (L, i, j) => (i*cols + j)*4 + L;
+    const cols = M + 1;                                 // vertices are CELL-major: 2 layers per (i, j)
+    const at = (L, i, j) => (i*cols + j)*2 + L;
     for (let i = 0; i <= N; i++){
         const ax = ax0 + (ax1 - ax0)*i/N;
         const c = WING.chord(ax), zL = WING.zLE(ax), g = WING.gull(ax);
         for (let j = 0; j <= M; j++){
             const t = WING.tAt(j);
-            const so = Math.max(0.35, WING.skinOff(ax, t) - WING.recess(ax, t, N2));
-            const si = Math.max(0.2, so - tWall);
-            V.push(sgnX*S*ax, g + so, zL - c*t);        // 0 upper outer
-            V.push(sgnX*S*ax, g + si, zL - c*t);        // 1 upper inner
-            V.push(sgnX*S*ax, g - si, zL - c*t);        // 2 lower inner
-            V.push(sgnX*S*ax, g - so, zL - c*t);        // 3 lower outer
+            const { so, si } = shellSheets(WING, ax, t, N2);
+            V.push(sgnX*S*ax, g + sgn*so, zL - c*t);    // 0 outer sheet
+            V.push(sgnX*S*ax, g + sgn*si, zL - c*t);    // 1 cavity-facing sheet
         }
     }
     const quad = (a, b, c, d) => I.push(a, b, c, a, c, d);
-    // The same quad recipe cannot serve both ends of a pair of opposite faces: the LE wall
-    // faces +z, the TE wall −z; the root rib faces inboard, the tip rib outboard. quadF
-    // reverses the loop for the far member so every face winds OUTWARD — an inward-wound
-    // face keeps undirected edge counts at two while its half-edges collide, which is a
-    // NotManifold rejection that no naive edge audit sees.
+    // One winding recipe per face family, derived for the upper-starboard shell; the lower
+    // shell and the port mirror invert parity UNIFORMLY, so fixWinding's global flip
+    // restores them — per-face consistency is what matters here.
     const quadF = (flip, a, b, c, d) => flip ? quad(d, c, b, a) : quad(a, b, c, d);
-    // THE SLOT IS AN OPENING. Wherever a cell sits on a recessed slot (sampled at its own
-    // centre, so neighbouring cells can never disagree about a shared edge), the skin is
-    // CUT THROUGH on that surface — both its outer sheet and its cavity sheet are skipped,
-    // and rim walls seal the hole's edges from outer to inner. Air enters here; the mouth
-    // walls carry it from this opening to the feed chamber.
+    // THE SLOT IS AN OPENING, and so is the ELEVON BAY (D2.7): cells on a recessed slot or
+    // inside the elevon planform (sampled at their own centres, so neighbours can never
+    // disagree about a shared edge) are cut through, and rim walls seal each hole's
+    // perimeter from the outer sheet to the cavity sheet. The elevon bay reaches the TE,
+    // so there it is an edge notch — the TE band stands down like the root rib does.
+    const ev = elevonBand();
     const cellOpen = [];
     for (let i = 0; i < N; i++){
         cellOpen.push([]);
         const ax = ax0 + (ax1 - ax0)*(i + 0.5)/N;
-        for (let j = 0; j < M; j++)
-            cellOpen[i].push(WING.recess(ax, (WING.tAt(j) + WING.tAt(j + 1))/2, N2) > 0.05);
+        for (let j = 0; j < M; j++){
+            const tm = (WING.tAt(j) + WING.tAt(j + 1))/2;
+            cellOpen[i].push(WING.recess(ax, tm, N2) > 0.05
+                          || (ax >= ev.e0 && ax <= ev.e1 && tm >= ev.tH));
+        }
     }
-    const isOpen = (i, j) => i >= 0 && i < N && j >= 0 && j < M && cellOpen[i][j];
-    // The boundary is TWO disjoint closed loops, like any solid with a sealed cavity: the
-    // OUTER surface (sheets 0 and 3, joined by full-height LE/TE walls and root/tip ribs)
-    // and the CAVITY surface (sheets 1 and 2, joined by their own walls and ribs, wound the
-    // other way so the void subtracts). Chaining 0-1/1-2/2-3 bands instead puts three faces
-    // on the sheet-1 and sheet-2 edges — non-manifold by construction. The slot cuts join
-    // the two loops into one surface per shell: outer and cavity meet at every hole rim.
+    // A rim wall exists only against a CLOSED neighbour that exists. Where the slot band
+    // runs off the grid — the inboard slot meets the root cut at rFair — the opening is an
+    // EDGE NOTCH, not an interior hole: no rim there, and the root rib stands down over
+    // the notch so the boundary simply turns the corner at the notch mouth.
+    const closedNb = (ii, jj) => ii >= 0 && ii < N && jj >= 0 && jj < M && !cellOpen[ii][jj];
     for (let i = 0; i < N; i++) for (let j = 0; j < M; j++){
         if (cellOpen[i][j]){
-            // rim walls on every edge shared with a CLOSED cell, wound to oppose the
-            // neighbouring sheet quads: upper rims join sheets 0↔1, lower rims 2↔3
             const rims = [];
-            if (!isOpen(i, j - 1)) rims.push([[i, j], [i + 1, j]]);            // fore lip
-            if (!isOpen(i, j + 1)) rims.push([[i + 1, j + 1], [i, j + 1]]);    // aft lip
-            if (!isOpen(i - 1, j)) rims.push([[i, j + 1], [i, j]]);            // inboard cheek
-            if (!isOpen(i + 1, j)) rims.push([[i + 1, j], [i + 1, j + 1]]);    // outboard cheek
-            for (const [p, q] of rims){
+            if (closedNb(i, j - 1)) rims.push([[i, j], [i + 1, j]]);            // fore lip
+            if (closedNb(i, j + 1)) rims.push([[i + 1, j + 1], [i, j + 1]]);    // aft lip
+            if (closedNb(i - 1, j)) rims.push([[i, j + 1], [i, j]]);            // inboard cheek
+            if (closedNb(i + 1, j)) rims.push([[i + 1, j], [i + 1, j + 1]]);    // outboard cheek
+            for (const [p, q] of rims)
                 quad(at(0, p[0], p[1]), at(0, q[0], q[1]), at(1, q[0], q[1]), at(1, p[0], p[1]));
-                quad(at(2, p[0], p[1]), at(2, q[0], q[1]), at(3, q[0], q[1]), at(3, p[0], p[1]));
-            }
             continue;
         }
-        quad(at(0, i, j), at(0, i + 1, j), at(0, i + 1, j + 1), at(0, i, j + 1));       // upper skin
-        quad(at(3, i, j), at(3, i, j + 1), at(3, i + 1, j + 1), at(3, i + 1, j));       // lower skin
-        quad(at(1, i, j), at(1, i, j + 1), at(1, i + 1, j + 1), at(1, i + 1, j));       // cavity roof
-        quad(at(2, i, j), at(2, i + 1, j), at(2, i + 1, j + 1), at(2, i, j + 1));       // cavity floor
+        quad(at(0, i, j), at(0, i + 1, j), at(0, i + 1, j + 1), at(0, i, j + 1));       // outer sheet
+        quad(at(1, i, j), at(1, i, j + 1), at(1, i + 1, j + 1), at(1, i + 1, j));       // cavity sheet
     }
-    for (let i = 0; i < N; i++){                        // LE and TE walls: outer full-height, cavity inner
+    for (let i = 0; i < N; i++)                          // LE and TE edge bands, standing down over notches
         for (const j of [0, M]){
-            const f = j === M;
-            quadF(f, at(0, i, j), at(3, i, j), at(3, i + 1, j), at(0, i + 1, j));
-            quadF(f, at(1, i, j), at(1, i + 1, j), at(2, i + 1, j), at(2, i, j));
+            if (cellOpen[i][j === 0 ? 0 : M - 1]) continue;
+            quadF(j === M, at(0, i, j), at(1, i, j), at(1, i + 1, j), at(0, i + 1, j));
         }
-    }
-    for (const i of [0, N]) for (let j = 0; j < M; j++){   // root and tip ribs, outer + cavity
-        const f = i === N;
-        quadF(f, at(0, i, j), at(0, i, j + 1), at(3, i, j + 1), at(3, i, j));
-        quadF(f, at(2, i, j), at(2, i, j + 1), at(1, i, j + 1), at(1, i, j));
+    for (const i of [0, N]) for (let j = 0; j < M; j++){ // root and tip ribs, standing down over notches
+        if (cellOpen[i === 0 ? 0 : N - 1][j]) continue;
+        quadF(i === N, at(0, i, j), at(0, i, j + 1), at(1, i, j + 1), at(1, i, j));
     }
     // Grid points wholly inside a slot opening are referenced by nothing: compact them out
     // rather than hand manifold a mesh with orphan vertices.
@@ -356,24 +566,71 @@ function wingSkinSolid(m, sgnX){
         if (map[ix] < 0){ map[ix] = V2.length/3; V2.push(V[ix*3], V[ix*3 + 1], V[ix*3 + 2]); }
         I2.push(map[ix]);
     }
-    return fixWinding({ V: new Float32Array(V2), I: new Uint32Array(I2) });
+    // HINGE HARDWARE (D2.2): this shell's FIXED halves — slot aft-lip clevises (stem from
+    // the recess floor up to the hinge line + knuckle) and the elevon fore-rim knuckles.
+    const extras = [];
+    const tB = WING.tSlot[1];
+    const tRim = elevonRimT(WING);
+    const Ns = Math.max(1, Math.round(P.n) || 2);
+    const x0s = WING.xRoot(), wStAx = (WING.bandW()/Ns)/S;
+    for (let i = 0; i < Ns; i++){
+        const axS0 = x0s/S + wStAx*i;
+        const o0 = axS0 + 0.06*wStAx, o1 = axS0 + 0.94*wStAx;
+        for (const u of [0.2, 0.8]){                     // slot clevis: stem + knuckle
+            const ax = o0 + (o1 - o0)*u;
+            const c = WING.chord(ax), zH = WING.zLE(ax) - c*tB;
+            const path = [];
+            for (let k = 0; k <= 6; k++){
+                const axp = ax + (k/6 - 0.5)*0.012;
+                const skin = WING.skinOff(axp, tB);
+                const floor = Math.max(0.35, skin - WING.recess(axp, tB, N2));
+                const g = WING.gull(axp);
+                path.push({ x: sgnX*S*axp, z: WING.zLE(axp) - WING.chord(axp)*tB,
+                            yT: g + sgn*skin, yB: g + sgn*floor });
+            }
+            extras.push(sampleWallSolid(path, 2));
+            extras.push(hingeKnuckle(sgnX*S*ax,
+                WING.gull(ax) + sgn*WING.skinOff(ax, tB), zH, 3, 'PIN_12'));
+        }
+    }
+    // Elevon fore-rim FIXED knuckles: once per shell (not per station — they belong to
+    // the rim, whose hardware cannot depend on the stations slider), and only on the
+    // UPPER shell, whose band mid-height IS the hinge line (elevonHingeY). The lower
+    // shell used to emit a mirrored set below the camber that no elevon knuckle could
+    // ever mate with — orphan hardware a straight pin cannot thread.
+    if (sgn > 0)
+        for (const u of [0.35, 0.65]){
+            const ax = elevonBand().e0 + (elevonBand().e1 - elevonBand().e0)*u;
+            extras.push(hingeKnuckle(sgnX*S*ax, elevonHingeY(m, ax),
+                                     WING.zLE(ax) - WING.chord(ax)*tRim, 3, 'PIN_10'));
+        }
+    return [fixWinding({ V: new Float32Array(V2), I: new Uint32Array(I2) }), ...extras];
 }
 function wingSkins(m){
-    return [wingSkinSolid(m, 1), wingSkinSolid(m, -1)];
+    const out = [];
+    for (const sgnX of [1, -1]) for (const sgn of [1, -1]) out.push(...wingSkinShell(m, sgnX, sgn));
+    return out;
 }
 
 // ───────────── floor plates: floorPlate() grid, both halves, root edge capped ─────────────
 function floorPlateSolid(m, sgnX){
     const { P, WING } = m;
     const S = P.span/2, NX = 16, NZ = 10, V = [], I = [];
+    const N2 = Math.max(1, Math.round(P.n) || 2);
     const RW = NZ + 1, PLANE = (NX + 1)*RW;
     for (let side = 0; side < 2; side++){
         for (let i = 0; i <= NX; i++){
             const ax = Math.max(0.002, Math.min(0.988, i/NX));
             const c = WING.chord(ax), zL = WING.zLE(ax), g = WING.gull(ax);
             for (let j = 0; j <= NZ; j++){
-                const t = 0.02 + 0.96*j/NZ;
-                const hf = Math.min(floorHalf(m, ax, t), Math.max(0.25, WING.skinOff(ax, t)*0.92));
+                // Chord range ends at 78 %: clear of the elevon bay (hinge at 80 %, D2.7),
+                // which spans the wing's full thickness and can share no chord with the plate.
+                const t = 0.02 + 0.76*j/NZ;
+                // The plate is the PARTING part between the two half-shells (D1.4), so it must
+                // fit inside the cavity: under the shells' INNER sheets — shellSheets, the very
+                // statement the shells are built from, recess included — with 0.1 mm clearance.
+                const cav = Math.max(0.15, shellSheets(WING, ax, t, N2).si - 0.1);
+                const hf = Math.min(floorHalf(m, ax, t), cav);
                 V.push(sgnX*S*ax, g + (side === 0 ? hf : -hf), zL - c*t);
             }
         }
@@ -674,15 +931,39 @@ function flapSolid(m, sSign, ax0, ax1, sgn){
     return fixWinding({ V: new Float32Array(V), I: new Uint32Array(I) });
 }
 function portFlaps(m){
+    const { WING } = m;
+    const S2 = m.P.span/2;
     const solids = [];
     const seen = new Set();
+    const tA = WING.tSlot[0], tB = WING.tSlot[1];
     for (const st of chamberFootprints(m)){
         const key = st.i + '|' + st.sgn;                 // one flap per station per surface
         if (seen.has(key)) continue;
         seen.add(key);
         const pad = (st.ax1 - st.ax0)*0.06;
-        for (const sSign of [1, -1])
-            solids.push(flapSolid(m, sSign, st.ax0 + pad*1.4, st.ax1 - pad*1.4, st.sgn));
+        const f0 = st.ax0 + pad*1.4, f1 = st.ax1 - pad*1.4;
+        for (const sSign of [1, -1]){
+            solids.push(flapSolid(m, sSign, f0, f1, st.sgn));
+            // hinge knuckles on the aft lip — the lip stays at skin level, that IS the hinge
+            for (const u of [0.35, 0.5, 0.65]){
+                const ax = f0 + (f1 - f0)*u;
+                solids.push(hingeKnuckle(sSign*S2*ax,
+                    WING.gull(ax) + st.sgn*WING.skinOff(ax, tB),
+                    WING.zLE(ax) - WING.chord(ax)*tB, 3, 'PIN_12'));
+            }
+            // pushrod horn (D2.3): HORN_08 plate stock standing from the INSIDE face,
+            // placed NEAR THE FORWARD LIP — the lip carries the whole dip, a horn near
+            // the hinge barely moves — 2.2 mm into the recess (floor clearance, D2.4).
+            // Geometry comes from flapHornPoint, the statement the kinematics sweep reads.
+            const axH = (f0 + f1)/2;
+            const horn = stock('HORN_08');
+            const hw = ((horn && horn.plateMm) || 0.8)/2;
+            const { yFlap, zHorn } = flapHornPoint(m, axH, st.sgn);
+            const yIn = yFlap - st.sgn*0.7;
+            solids.push(box(sSign*S2*axH - hw, sSign*S2*axH + hw,
+                            Math.min(yIn, yIn - st.sgn*2.2), Math.max(yIn, yIn - st.sgn*2.2),
+                            zHorn - 2, zHorn + 2));
+        }
     }
     return solids;
 }
@@ -694,22 +975,31 @@ function portFlaps(m){
 // the wall grows 1.6 mm outward, and the two annular end faces close the wall into a
 // watertight genus-1 solid. Orientation between the two gates is a normalised lerp with
 // smoothstepped extents — the same gentle 22.5° roll loftFrames gives a two-gate run.
-function ductRunSolid(gA, gB, tw){
+// The tube's sampled sections — one statement shared by the printed solid and the health
+// metrics, so a check can never disagree with the part it checks. Canonicalises the gate
+// bases exactly as loftFrames does (the upper sectors' tangential axis points the other
+// way, and an un-negated pair slerps through a half revolution).
+function tubeStations(gA, gB, NS){
     const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
     const norm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0]/l, a[1]/l, a[2]/l]; };
     const lerp = (a, b, t) => [a[0] + (b[0] - a[0])*t, a[1] + (b[1] - a[1])*t, a[2] + (b[2] - a[2])*t];
-    // canonicalise the bases exactly as loftFrames does — the upper sectors' tangential
-    // axis points the other way, and an un-negated pair slerps through a half revolution
     if (dot(gB.w, gA.w) < 0){ gB = { ...gB, w: gB.w.map(v => -v), h: gB.h.map(v => -v) }; }
-    const NS = 12, V = [], I = [];
-    const corners = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
+    const st = [];
     for (let k = 0; k <= NS; k++){
         const t = k/NS, ss = t*t*(3 - 2*t);
         const c = lerp(gA.c, gB.c, t);
         const w = norm(lerp(gA.w, gB.w, ss));
         let h = lerp(gA.h, gB.h, ss);
         h = norm([h[0] - w[0]*dot(h, w), h[1] - w[1]*dot(h, w), h[2] - w[2]*dot(h, w)]);
-        const hw = gA.hw + (gB.hw - gA.hw)*ss, hh = gA.hh + (gB.hh - gA.hh)*ss;
+        st.push({ t, c, w, h, hw: gA.hw + (gB.hw - gA.hw)*ss, hh: gA.hh + (gB.hh - gA.hh)*ss });
+    }
+    return st;
+}
+function ductRunSolid(gA, gB, tw){
+    const NS = 12, V = [], I = [];
+    const corners = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
+    for (const s of tubeStations(gA, gB, NS)){
+        const { c, w, h, hw, hh } = s;
         for (const grow of [tw, 0])                     // outer ring first, then the bore
             for (const [su, sv] of corners)
                 V.push(c[0] + w[0]*su*(hw + grow) + h[0]*sv*(hh + grow),
@@ -732,18 +1022,19 @@ function mirrorX(s){
     for (let i = 0; i < s.V.length; i += 3) s.V[i] = -s.V[i];
     return fixWinding(s);
 }
-function ductRuns(m){
+// The gate pairs every collector runs between — one derivation feeding the printed tubes
+// AND the health metrics (keep in step with build.js's visual gates).
+function ductGates(m){
     const { P, ENG, WING, DUCT } = m;
     const N = Math.max(1, Math.round(P.n) || 2);
     const S2 = P.span/2, yE = ENG.yAxis();
     const zF = DUCT.zTap() + DUCT.half();
     const rIn = DUCT.rIn(), rOut = DUCT.rOut(), rMid = DUCT.rMid();
     const hAng = DUCT.sectorHalf(N);
-    const solids = [];
+    const out = [];
     for (const st of chamberFootprints(m)){
         // gate A — the chamber's aft wall, exactly where build3D puts the collector's first
         // frame: inboard end of the wall, except L0 leaves from the farside (outboard) corner
-        // (keep in step with build.js)
         const cb = st.boxes[st.boxes.length - 1], tC1 = cb[3];
         const farside = st.ductId0 === 'L0';
         const axE0 = farside ? Math.max(st.axRoot, cb[1] - 0.13) : Math.max(st.axRoot, cb[0]);
@@ -761,11 +1052,168 @@ function ductRuns(m){
         const gB = { c: [rMid*cA, yE + rMid*sA, zF + 2.4],
                      w: [-sA, cA, 0], h: [cA, sA, 0],
                      hw: rMid*hAng, hh: (rOut - rIn)*0.5 };
-        const run = ductRunSolid(gA, gB, 1.6);
+        out.push({ ductId0: st.ductId0, gA, gB });
+    }
+    return out;
+}
+function ductRuns(m){
+    const solids = [];
+    for (const gp of ductGates(m)){
+        const run = ductRunSolid(gp.gA, gp.gB, DUCT_WALL);
         solids.push(run);
         solids.push(mirrorX({ V: Float32Array.from(run.V), I: Uint32Array.from(run.I) }));
     }
     return solids;
+}
+// DUCT RUN HEALTH (D0.2). The numbers that go wrong when a slider walks the geometry into
+// a bad spot — motorPos dragging the collar forward mangles the runs long before anything
+// else complains. Per duct: run length, minimum bore area along the run, and the tightest
+// clearance between the tube's OUTER wall corners and the engine barrel, measured over the
+// mid-run only (t 0.05–0.90): both ends are designed mates (chamber wall, collar boss) and
+// legitimately overlap their neighbours.
+function ductRunHealth(m){
+    const { ENG } = m;
+    const zM = ENG.zMouth(), zA = ENG.zAft(), yE = ENG.yAxis(), R = ENG.r, tw = DUCT_WALL;
+    const corners = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
+    const out = [];
+    for (const gp of ductGates(m)){
+        const st = tubeStations(gp.gA, gp.gB, 24);
+        const dx = gp.gB.c[0] - gp.gA.c[0], dy = gp.gB.c[1] - gp.gA.c[1], dz = gp.gB.c[2] - gp.gA.c[2];
+        let areaMin = Infinity, clear = Infinity;
+        for (const s of st){
+            areaMin = Math.min(areaMin, 4*s.hw*s.hh);
+            if (s.t < 0.05 || s.t > 0.90) continue;
+            for (const [su, sv] of corners){
+                const x = s.c[0] + s.w[0]*su*(s.hw + tw) + s.h[0]*sv*(s.hh + tw);
+                const y = s.c[1] + s.w[1]*su*(s.hw + tw) + s.h[1]*sv*(s.hh + tw);
+                const z = s.c[2] + s.w[2]*su*(s.hw + tw) + s.h[2]*sv*(s.hh + tw);
+                if (z < zM && z > zA) clear = Math.min(clear, Math.hypot(x, y - yE) - R);
+            }
+        }
+        out.push({ duct: gp.ductId0,
+                   lengthMm: +Math.hypot(dx, dy, dz).toFixed(1),
+                   areaMinMm2: +areaMin.toFixed(1),
+                   areaPortMm2: +(4*gp.gB.hw*gp.gB.hh).toFixed(1),
+                   barrelClearMm: clear === Infinity ? null : +clear.toFixed(2) });
+    }
+    return out;
+}
+
+// ───────────── central body pod: the teardrop that gives the craft a fuselage ─────────────
+// "It's all wing" was true — nothing occupied the centre forward of the nacelle. This is
+// the explicit teardrop: a revolved shell (2 mm wall) on the centreline from just aft of
+// the root LE back to the nacelle's front face, riding below the camber so its belly
+// stands proud of the wing underside — the central compartment for D3/D4 (battery, ESC,
+// avionics; the access hatch is D1.6 work) and the structure the sled pivots on.
+const POD = { pivotZ: 85 };
+function bodyPodProfile(m){
+    const zN = m.WING.zRootLE() - 6;                     // nose, just aft of the root LE
+    const zT = m.DUCT.zTap() + m.DUCT.half() + 62;       // tail, 4 mm clear of the nacelle face
+    const L = zN - zT;
+    const rMax = m.P.podR, wall = m.P.podWall, axisY = -m.P.podDrop;
+    // teardrop meridian: blunt nose, max section ~35 % back, straight-ish taper to the
+    // tail. Every radius except the nose tip SCALES WITH rMax — fixed millimetre values
+    // here broke the "Max radius" slider below 21.5 mm (the profile bulged past rMax at
+    // 28 % length, and sledPivot followed the phantom belly).
+    const pts = [[0.6, zN], [rMax*0.375, zN - L*0.06], [rMax*0.667, zN - L*0.16], [rMax*0.896, zN - L*0.28],
+                 [rMax, zN - L*0.42], [rMax*0.96, zN - L*0.62], [rMax*0.85, zN - L*0.82], [rMax*0.75, zT]];
+    return { pts, zN, zT, rMax, wall, axisY };
+}
+function podRadiusAt(pr, z){
+    // The profile's z values DESCEND nose→tail, so z lies in segment [i-1, i] when it is
+    // still at or above pts[i].z. (The old `z <=` test matched the first — nose — segment
+    // for nearly every station and extrapolated its slope backwards: at the sled's aft
+    // stations it reported a ~300 mm pod radius and dragged the whole sled spine with it.)
+    const pts = pr.pts;
+    if (z >= pts[0][1]) return pts[0][0];                // ahead of the nose
+    for (let i = 1; i < pts.length; i++){
+        if (z >= pts[i][1]){
+            const [r0, z0] = pts[i - 1], [r1, z1] = pts[i];
+            return r0 + (r1 - r0)*(z - z0)/(z1 - z0);
+        }
+    }
+    return pts[pts.length - 1][0];                       // aft of the tail
+}
+// the sled's nose hinge: on the pod belly, so it follows the pod shape
+function sledPivot(m){
+    const pr = bodyPodProfile(m);
+    return [pr.axisY - podRadiusAt(pr, POD.pivotZ) - 1, POD.pivotZ];
+}
+function bodyPod(m){
+    const pr = bodyPodProfile(m);
+    const prof = [...pr.pts];
+    for (let i = pr.pts.length - 1; i >= 0; i--){        // inner wall, closed shell
+        const [r, z] = pr.pts[i];
+        prof.push([Math.max(0.25, r - pr.wall), i === pr.pts.length - 1 ? pr.zT : z]);
+    }
+    const s = revolveZ(prof, 48);
+    transXY(s, 0, pr.axisY, 0);
+    const solids = [s];
+    // sled swivel clevises: two lugs per side straddling each arm's knuckle, pin bores
+    // drilled at assembly (AXLE_18 stock)
+    const [py, pz] = sledPivot(m);
+    for (const sx of [1, -1]) for (const inb of [0, 1]){
+        const x0 = sx*SLED.xArm + (inb ? SLED.thick/2 + 0.8 : -(SLED.thick/2 + 0.8 + 3));
+        const x1 = x0 + 3;
+        solids.push(box(Math.min(x0, x1), Math.max(x0, x1),
+                        py - 4.5, py + 6, pz - 5, pz + 5));
+    }
+    return solids;
+}
+
+// ───────────── sled (D1.7, final design) ─────────────
+// ONE piece, not mirrored: two arms hinged on either side of the body pod at the nose —
+// right where the intake meets the wing — that swoop under the craft and JOIN at the
+// back: the sled simply U-turns, the arms becoming one continuous band. No eye. The
+// front joints are swivels (AXLE_18 pins through the pod clevises); a spring biased to
+// this landing pose locks forward for the catapult and is released by servo or altitude
+// reflex to swing back (D2 hardware note). The U-turn at the back is what a catcher arm
+// or catapult hook engages.
+const SLED = {
+    xArm: 8,                                             // arms run along the pod/nacelle sides
+    depth: 6, thick: 3,
+};
+// the blade TOP edge (y, z), following the pod belly forward and the ground line aft
+function sledSpine(m){
+    const pr = bodyPodProfile(m);
+    const fixed = [[-20, 86], [-30, 72], [-44, 55], [-58, 38], [-68, 22], [-74, 8],
+                   [-77.5, -10], [-77.5, -118]];
+    return fixed.map(([y, z]) => [Math.min(y, pr.axisY - podRadiusAt(pr, z) - 2.5), z]);
+}
+function sled(m){
+    const solids = [];
+    const spine = sledSpine(m);
+    const [py, pz] = sledPivot(m);
+    // one continuous U: left arm down, the back crossbar sweeping inboard-outboard, right
+    // arm back up — a single wall solid, so the piece genuinely loops at the back
+    const path = [];
+    for (const [y, z] of spine) path.push({ x: -SLED.xArm, z, yT: y, yB: y - SLED.depth });
+    path.push({ x: -5, z: -124, yT: -74, yB: -80 });
+    path.push({ x: 0, z: -127, yT: -72, yB: -78 });
+    path.push({ x: 5, z: -124, yT: -74, yB: -80 });
+    for (let i = spine.length - 1; i >= 0; i--){
+        const [y, z] = spine[i];
+        path.push({ x: SLED.xArm, z, yT: y, yB: y - SLED.depth });
+    }
+    solids.push(sampleWallSolid(path, SLED.thick));
+    const st = stock('AXLE_18');
+    const rB = st ? st.boreMm/2 : 1.1;
+    for (const sx of [1, -1]){                           // the two front swivel knuckles
+        const pivot = revolveZ([[rB, -SLED.thick/2], [4, -SLED.thick/2], [4, SLED.thick/2], [rB, SLED.thick/2]], 20);
+        rotY(pivot, Math.PI/2);
+        transXY(pivot, sx*SLED.xArm, py, pz);
+        solids.push(pivot);
+    }
+    return solids;
+}
+function rotY(s, ang){
+    const c = Math.cos(ang), n = Math.sin(ang);
+    for (let i = 0; i < s.V.length; i += 3){
+        const x = s.V[i], z = s.V[i + 2];
+        s.V[i] = x*c + z*n;
+        s.V[i + 2] = -x*n + z*c;
+    }
+    return s;
 }
 
 // ───────────── The airframe print-parts builder ─────────────
@@ -776,6 +1224,10 @@ function ductRuns(m){
  * @param {object} spec - DeviceSpec (spec.airframe group drives the geometry)
  * @returns {Array<{name: string, solids: Array<{V: Float32Array, I: Uint32Array}>}>}
  */
+export { mkModel, ductRunHealth };
+// spec-driven wrappers for the viewport, so screen and printer share one builder
+export function buildBodyPod(spec){ return bodyPod(mkModel(spec)); }
+export function buildSled(spec){ return sled(mkModel(spec)); }
 export function buildAirframeParts(spec){
     const m = mkModel(spec);
     return [
@@ -789,5 +1241,9 @@ export function buildAirframeParts(spec){
         { name: 'duct-runs',    solids: ductRuns(m) },
         { name: 'mouth-walls',  solids: mouthWalls(m) },
         { name: 'port-flaps',   solids: portFlaps(m) },
+        { name: 'elevons',      solids: elevons(m) },
+        { name: 'servo-bays',   solids: servoBays(m) },
+        { name: 'body-pod',     solids: bodyPod(m) },
+        { name: 'sled',         solids: sled(m) },
     ];
 }

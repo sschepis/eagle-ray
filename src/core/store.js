@@ -14,7 +14,7 @@ export const DEVICE_KEY = 'eagle-ray.device.v1';
 // and the eagle-ray SAVE_KEY. Each entry migrates into one schema group.
 const LEGACY = [
     { keys: ['kenodyne2-regen-v1', 'kenodyne-device-v1'], group: 'motor' },
-    { keys: ['manta.settings.v5'], group: 'airframe' },
+    { keys: ['manta.settings.v6', 'manta.settings.v5'], group: 'airframe' },
 ];
 
 /** @returns {DeviceSpec} the shared device; migrates legacy saves on first load; never throws */

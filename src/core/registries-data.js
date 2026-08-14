@@ -89,14 +89,167 @@ export const atmosphereData = {
 export const hardwareData = {
   "version": 1,
   "fasteners": {
-    "M3_SOCKET_CAP": { "type": "bolt", "thread": "M3", "clearanceR": 1.65, "headR": 2.85, "headDepth": 3.0 },
-    "M3_HEAT_SET_SHORT": { "type": "heat_set_insert", "thread": "M3", "clearanceR": 2.0, "depth": 4.0, "taperDeg": 4.0 },
-    "M3_HEAT_SET_LONG": { "type": "heat_set_insert", "thread": "M3", "clearanceR": 2.0, "depth": 6.0, "taperDeg": 4.0 },
-    "M3_NUT": { "type": "nut", "thread": "M3", "clearanceR": 3.3 },
-    "M4_SOCKET_CAP": { "type": "bolt", "thread": "M4", "clearanceR": 2.2, "headR": 3.65, "headDepth": 4.0 },
-    "M4_HEAT_SET_SHORT": { "type": "heat_set_insert", "thread": "M4", "clearanceR": 2.7, "depth": 5.0, "taperDeg": 4.0 },
-    "M5_SOCKET_CAP": { "type": "bolt", "thread": "M5", "clearanceR": 2.7, "headR": 4.35, "headDepth": 5.0 },
-    "M5_HEAT_SET_SHORT": { "type": "heat_set_insert", "thread": "M5", "clearanceR": 3.3, "depth": 5.5, "taperDeg": 4.0 }
+    "M3_SOCKET_CAP": {
+      "type": "bolt",
+      "thread": "M3",
+      "clearanceR": 1.65,
+      "headR": 2.85,
+      "headDepth": 3
+    },
+    "M3_HEAT_SET_SHORT": {
+      "type": "heat_set_insert",
+      "thread": "M3",
+      "clearanceR": 2,
+      "depth": 4,
+      "taperDeg": 4
+    },
+    "M3_HEAT_SET_LONG": {
+      "type": "heat_set_insert",
+      "thread": "M3",
+      "clearanceR": 2,
+      "depth": 6,
+      "taperDeg": 4
+    },
+    "M3_NUT": {
+      "type": "nut",
+      "thread": "M3",
+      "clearanceR": 3.3
+    },
+    "M4_SOCKET_CAP": {
+      "type": "bolt",
+      "thread": "M4",
+      "clearanceR": 2.2,
+      "headR": 3.65,
+      "headDepth": 4
+    },
+    "M4_HEAT_SET_SHORT": {
+      "type": "heat_set_insert",
+      "thread": "M4",
+      "clearanceR": 2.7,
+      "depth": 5,
+      "taperDeg": 4
+    },
+    "M5_SOCKET_CAP": {
+      "type": "bolt",
+      "thread": "M5",
+      "clearanceR": 2.7,
+      "headR": 4.35,
+      "headDepth": 5
+    },
+    "M5_HEAT_SET_SHORT": {
+      "type": "heat_set_insert",
+      "thread": "M5",
+      "clearanceR": 3.3,
+      "depth": 5.5,
+      "taperDeg": 4
+    }
+  },
+  "actuators": {
+    "SV_HK5330": {
+      "name": "HK-5330 1.7 g sub-micro",
+      "class": "submicro",
+      "massG": 1.7,
+      "dimsMm": [
+        19.6,
+        8,
+        17.5
+      ],
+      "torqueKgCm": 0.17,
+      "voltage": "3.7–5.0",
+      "travelDeg": 120,
+      "splineDiaMm": 2,
+      "mountSpacingMm": 17.2,
+      "lugs": 2,
+      "note": "one per station: the flap-drive baseline (D2.2)"
+    },
+    "SV_ES9051": {
+      "name": "EMAX ES9051 2.5 g digital",
+      "class": "submicro",
+      "massG": 2.5,
+      "dimsMm": [
+        19.8,
+        8,
+        16.5
+      ],
+      "torqueKgCm": 0.5,
+      "voltage": "4.8–5.0",
+      "travelDeg": 180,
+      "splineDiaMm": 2.2,
+      "mountSpacingMm": 18,
+      "lugs": 2,
+      "note": "digital, wider travel: elevon pair"
+    },
+    "SV_ES9251": {
+      "name": "EMAX ES9251 3.7 g digital",
+      "class": "submicro",
+      "massG": 3.7,
+      "dimsMm": [
+        19.8,
+        10.5,
+        20.5
+      ],
+      "torqueKgCm": 0.8,
+      "voltage": "4.8–5.0",
+      "travelDeg": 180,
+      "splineDiaMm": 2.4,
+      "mountSpacingMm": 18.6,
+      "lugs": 2,
+      "note": "more torque per gram than the 1.7 class; tail-vane pair candidate"
+    },
+    "SV_D05010": {
+      "name": "Blue Arrow D05010 5.0 g",
+      "class": "submicro",
+      "massG": 5,
+      "dimsMm": [
+        20,
+        8.6,
+        21
+      ],
+      "torqueKgCm": 0.6,
+      "voltage": "4.8–6.0",
+      "travelDeg": 120,
+      "splineDiaMm": 2.2,
+      "mountSpacingMm": 18.8,
+      "lugs": 2,
+      "note": "larger reserve if flap hinge moments grow"
+    }
+  },
+  "stock": {
+    "PIN_10": {
+      "type": "pin",
+      "diaMm": 1,
+      "boreMm": 1.3,
+      "desc": "hinge pin, music wire Ø1.0 — elevon hinge"
+    },
+    "PIN_12": {
+      "type": "pin",
+      "diaMm": 1.2,
+      "boreMm": 1.5,
+      "desc": "hinge pin, music wire Ø1.2 — port-flap hinge"
+    },
+    "AXLE_18": {
+      "type": "axle",
+      "diaMm": 1.8,
+      "boreMm": 2.2,
+      "desc": "landing wheel axle (M1.6-class shaft)"
+    },
+    "ROD_06": {
+      "type": "pushrod",
+      "diaMm": 0.6,
+      "desc": "control pushrod, music wire Ø0.6"
+    },
+    "HORN_08": {
+      "type": "horn",
+      "plateMm": 0.8,
+      "holeDiaMm": 0.8,
+      "desc": "control-horn plate stock, 0.8 mm"
+    },
+    "SPRING_SLED": {
+      "type": "spring",
+      "diaMm": 3,
+      "wireMm": 0.4,
+      "desc": "sled bistable torsion spring — biases the landing pose; the launch lock releases by servo or altitude reflex"
+    }
   }
 }
 ;

@@ -57,14 +57,32 @@ silently regress anything.
 
 - [ ] **D0.1** Re-pin goldens after the straight-shot duct rework (`ray golden --update`),
       with a review of the diff (only duct-run values should move).
-- [ ] **D0.2** Add a **duct-health golden**: per duct — gate count, run length, min ring
-      area, min barrel clearance (`rr` vs `ENG.r`), port area. Catches routing regressions
-      like the pre-straight-shot kinks automatically.
-- [ ] **D0.3** Mirror `buildBody`/`preview.js` free-text `warn[]` pushes into structured
-      diagnostics (`{code, severity, path, value, hint}`); migrate `fitSternStack` off the
-      string gate (ROADMAP follow-up).
-- [ ] **D0.4** Add a headless render-smoke (the playwright harness used during the duct
-      work) to CI: page loads, zero console errors, `__MANTA.BOUNDS` sane.
+- [x] **D0.2** **Duct-health golden + live gate** — DONE: `ductRunHealth` (solids.js)
+      measures each collector from the same gate derivation the printed tubes use — run
+      length, min bore area, tightest outer-wall-to-barrel clearance over the mid-run
+      (mates excluded, they overlap by design). Pinned in the eagle-ray golden (a re-route
+      shows up as a numeric diff), gated in the export (`DUCT.RUN_BARREL` warn < 0.25 mm /
+      block < 0, `DUCT.RUN_AREA` warn < 50 % of port / block < 25 %), calibrated so the
+      accepted default (0.42 mm, L0) is silent and the motorPos-forward regime that
+      visibly mangled the runs fires (0.2 mm warn at motorPos 60). Remaining sliver:
+      surface the same check in the live app's Diags panel (with D0.4's UI pass).
+- [x] **D0.3** **Structured motor diagnostics** — DONE: `computeLayout` already emitted
+      `L.diags` (MOTOR.* codes; the stern-fit strings were already `block` upstream). The
+      remaining free-text sites are now mirrored: `buildBody`'s four warns
+      (`MOTOR.CAP_REGISTER`, `MOTOR.CARTRIDGE_RIM`, `MOTOR.DISC_PATTERN`,
+      `MOTOR.STERN_FLIGHT_THIN`) and preview.js's joint audit (`MOTOR.JOINT_FAIL`,
+      block). `fitSternStack` and the optimizer now gate on structured warn-or-worse
+      counts instead of `L.warn.length` string matching. Warn STRINGS are untouched, so
+      the UI messages and the golden pins are unchanged — verified in lockstep
+      (2 strings = 2 non-info diags at default).
+- [x] **D0.4** **Headless render-smoke** — DONE: `npm run render-smoke`
+      (`tools/render-smoke.mjs`, playwright-core now a devDependency): boots its own vite
+      on a free port (or `--url` for a running one), loads the app, asserts zero
+      console/page errors and four sane collectors (length/min-area/port-area bounds from
+      `__MANTA.BOUNDS`), writes `out/render-smoke.png` as the visual artifact. Everything
+      this session's duct failures had in common — stale-edit wads, scrambled lofts,
+      slider-mangled runs — trips it. Remaining sliver: surface `ductHealthCheck` in the
+      live Diags panel.
 
 **Done when:** `ray golden` is green on the new routing, and a deliberate 5 mm duct
 mis-route fails D0.2.
@@ -101,23 +119,55 @@ Close the visual-only shells so the **whole** drone exports, then make it builda
       (duct-loss + mass-flow audit) so the claim gets a number.
 - [ ] **D1.3** Convert **port flaps** to printable parts (they are separate moving parts —
       export per-station flap bodies with hinge bores).
-- [ ] **D1.4** **Print segmentation**: split the 500 mm span for the 256³ bed
-      (`printers.json`) — root/mid/tip sections per side with dovetail or spar-socket
-      joints, alignment pins from `hardware.json`; segmentation planes must not cross a
-      duct throat.
-- [ ] **D1.5** **Spar & rib sizing** (L0/L2): wing bending + torsion with the duct/plenum
-      cutouts; margins of safety vs `materials.json` allowables as structured diagnostics
-      (`STRUCT.WING_SPAR_MS ≥ 0`).
+- [x] **D1.4** **Print segmentation** — DONE (strategy set 2026-08-13): at the 500 mm
+      target span every part fits the 256³ bed once the craft splits in HALF at the root
+      (worst solid 192×50×220), so no spanwise joints are needed. Each wing half then
+      splits again ALONG THE FLOOR — the camber parting plane, following the LE and TE —
+      into upper and lower half-shells (`wingSkinShell`, 4 solids), so every shell prints
+      cavity-open with no internal supports and the floor plate installs between the
+      halves at assembly. The inboard slot meets the root cut as an edge NOTCH (rib
+      stands down, no rim) — an interior hole everywhere else. Remaining: alignment/bond
+      features on the parting faces (pins or lap steps) once D2 hardware lands, and a
+      bed-fit diagnostic in the export so larger spans get caught (`BED.FIT`).
+- [x] **D1.5** **Wing structure margins** (L0) — DONE first increment:
+      `src/eagle-ray/structure.js` `wingStructureCheck` — elliptic limit loads (n=4,
+      FoS=1.25 uncrewed) on the exposed half-span, thin-walled section integrated from
+      the ACTUAL printed shells (slot cutouts excluded), `STRUCT.WING_SKIN_MS`
+      block/info diagnostic vs `materials.json` allowables, wired into the export
+      summary. Verified monotone vs mass (66 g → MS 2195; blocks at ~200 kg). The D3
+      mass rollup feeds the same spec mass. Remaining: torsion margin once D5 supplies
+      aero moments (`STRUCT.WING_TORSION_PENDING` emitted meanwhile), and discrete
+      spar/rib sizing only if a heavier spec ever drives the skin MS toward 0.
 - [ ] **D1.6** **Access hatches**: parametric hatch component (opening, lip, screw bosses
       or magnet pockets) reused by D3/D4 bays.
-- [ ] **D1.7** **Landing provision**: belly skids protecting intake mouth + tail vane;
-      ground-line clearance check at touchdown attitude.
-- [ ] **D1.8** STEP export headless (currently browser-only) so machined/lasered spars
-      can be sourced.
+- [x] **D1.7** **Landing provision** — DONE (sled, final design 2026-08-13): ONE piece,
+      not mirrored — two arms hinged at the BODY POD's nose on either side of the
+      fuselage (right where the intake meets the wing, AXLE_18 swivels through pod
+      clevises), swooping under the craft on a flat contact line and CONNECTING INTO ONE
+      LOOP at the back. Bistable: folded back it is the landing skid and the loop is the
+      arrestor catch; folded forward the same loop is the catapult hook. The spring
+      (SPRING_SLED stock) biases the landing pose; the launch lock releases by servo or
+      altitude reflex — mechanism hardware lands with D2.5. This also added the
+      **central body pod** (`body-pod`): the explicit teardrop the centre was missing —
+      revolved 2 mm shell from just aft of the root LE to the nacelle face, the central
+      compartment for D3/D4, and the sled's hinge structure.
+- [~] **D1.8** **STEP export** — DEFERRED (2026-08-13): the existing "STEP" channel is a
+      browser box-demo, not a mesh→B-rep pipeline, and D1.5 showed the skins carry flight
+      loads with MS in the thousands — no machined spars exist, so STEP has no consumer.
+      Re-open only when a machined/lasered part is actually specified.
 
 **Done when:** `ray export spec.json --stl` emits the complete drone (skin, flaps, ducts
 included), every part passes manifold + printability gates, all parts fit the bed, and
 assembly of segments is modeled (joints interlock in CAD).
+
+**Phase D1 status: DONE for the printable airframe** — 13 parts, all manifold-audited
+every export: 4 camber-split wing shells (slot + tip-wheel cuts), nacelle (clamped top,
+wheel slots), motor-pod, collar, tail-vane, floor plates (cavity-fit), plenum boxes +
+wall ribs, 8 duct-run tube walls, 24 mouth walls, 8 port flaps (closed), 2 elevons with
+shell bays, 4 wheels + fork cheeks, tail keel. `GOLDEN PASS` + smoke + render-smoke +
+structure/duct-health gates all green. Left to D2 (hardware): parting-face alignment
+features, flap/elevon hinge bores, gear axle pins + well cartridges; to D3/D4: hatches
+(D1.6) once the bays exist.
 
 ---
 
@@ -125,23 +175,58 @@ assembly of segments is modeled (joints interlock in CAD).
 
 Turn port open % from a slider into hardware.
 
-- [ ] **D2.1** Extend `registries/hardware.json` with an **actuator registry**: micro
-      servos (1.7 g / 3.7 g / 5 g classes — body dims, horn travel, torque, mass), torque
-      rods, hinge pins.
-- [ ] **D2.2** Decide + model the flap drive per surface: baseline = **one micro servo per
-      station** driving the flap via a short horn inside the plenum; alternative = one
-      servo + spanwise torque rod per surface. Selection recorded in `notes.md` with the
-      torque margin math (hinge moment from plenum ΔP × flap area vs servo torque, MS ≥ 0.5).
-- [ ] **D2.3** New C4 component `servo-bay`: pocket, screw bosses, wire channel to the
-      root, hatch (reuses D1.6). Placed per station without cutting the spar (D1.5 check
-      re-runs with the pocket boolean).
-- [ ] **D2.4** **Flap kinematics sweep**: animate 0–100 % through the slot recess across
-      parameter extremes (`leFull` 0/100, `tc` min/max); no intersection with skin, floor,
-      or duct mouth — automated check, not eyeballs.
+- [x] **D2.1** **Actuator registry** — DONE: `registries/hardware.json` now carries
+      `actuators` (HK-5330 1.7 g, ES9051 2.5 g, ES9251 3.7 g, D05010 5 g — dims, torque,
+      travel, spline, mount spacing) and `stock` (hinge pins PIN_10/PIN_12, wheel axle
+      AXLE_18, pushrod ROD_06, horn plate HORN_08), emitted via `ray registries --emit`
+      and exposed through `actuator()`/`stock()` accessors.
+- [x] **D2.2** **Flap drive selection** — DECIDED (numbers, 2026-08-13): **one servo per
+      station, HK-5330 1.7 g**, driven by a short horn inside the plenum. Hinge moment at
+      the design point (878 Pa plenum ΔP × 720 mm² outboard flap × mid-chord arm) = 2.4
+      N·mm; the 1.7 g servo's 16.7 N·mm gives **MS 3.6 at FoS 1.5** — the torque-rod
+      alternative buys nothing. Tail-vane pair candidate: ES9251 3.7 g.
+- [x] **D2.2 hinge hardware** — DONE: moving + fixed knuckle halves for both control
+      surfaces, all bores registry-driven (`stock('PIN_12')` flaps, `stock('PIN_10')`
+      elevons). Port flaps carry 3 knuckles on the aft lip (the skin-level hinge line);
+      the shells carry mating clevises (stem from the recess floor up + knuckle, 2 per
+      slot) and the elevon fore-rim fixed knuckles; elevons carry 3 fore knuckles on the
+      shared hinge line (elevon fore face re-based to the shell's actual rim row so the
+      pin lines up). All 13 parts still manifold NoError with the hardware fused in
+      (wing-skins 52 solids, port-flaps 32, elevons 8). Remaining: the horn/pushrod
+      linkage and the servo-bay component (D2.3).
+- [x] **D2.3** **Servo bays** — DONE first increment: 8 trays (`servo-bays` part),
+      registry-dimensioned from SV_HK5330 (pocket = the servo's own dims, lug bosses at
+      its mount spacing, arm drawn reaching forward). Layout decision: the 12 mm chamber
+      can't stand the 17.5 mm servo, so it lies FLAT on the floor plate, shaft up — one
+      servo PER FLAP (8 total, 13.6 g), which also matches the aero model's independent
+      top/bottom port states. Lower trays are the upper ones mirrored about the camber.
+      Flap horns land on the port-flaps part (0.8 mm plate, 2.5 mm into the recess, near
+      the forward lip). Pushrod = ROD_06 stock; linkage kinematics swept in D2.4.
+- [ ] **D2.4** **Flap kinematics sweep** 0–100% at parameter extremes — FIRST PASS DONE:
+      `src/eagle-ray/kinematics.js` `flapKinematicsCheck` solves the arm angle per open
+      step (rigid pushrod, bisection) and gates what can be gated: no bind, arm inside
+      registry travel, horn 1.4 mm off the recess floor. The sweep caught a real flaw:
+      the horn dips in y while the pushrod runs fore-aft, so the arm sweeps only
+      2.3–2.9° for full flap travel (`MECH.FLAP_RESOLUTION` warn) — servo resolution and
+      slop eat the range. Also fixed en route: servo shaft must lie SPANWISE (a vertical
+      shaft locks the linkage at 0°), and the horn moved to the forward lip (a hinge-side
+      horn barely moves) at 2.2 mm tall (floor clearance). PASS 2 queued: per-station
+      floor bellcrank or ES9051 digital servos (0.044°/step) to recover resolution;
+      parameter-extreme sweep once the mechanism is final.
 - [ ] **D2.5** **Tail-vane actuation**: 2-DOF driver for the ball-and-socket vane (two
       micro servos + pushrods or gimbal cage) with exhaust clearance; deflection/azimuth
       limits wired to the existing `tailDef/tailAz` params.
 - [ ] **D2.6** *(optional, decide after D5.4)* Collar sector shutters for engine-side trim.
+- [ ] **D2.7** **Elevons** (decision 2026-08-13): one per wing on the empty TE band aft of
+      the plenums (hinge ~80 % chord, outboard span for roll arm). Purpose: the guaranteed
+      control floor — dead-stick recovery when the engine (and with it all port suction
+      and vane authority) quits, servo-rate gust response, and free pitch trim while the
+      circulation-control system is being validated. End state: port-primary control with
+      elevons as trim/backup. No rudder — no vertical surface exists; split-elevon drag
+      yaw is a software option later. First increment DONE: printable elevon bodies +
+      shell cutouts (TE notches) + hinge-seam markers in the viewport. Remaining with the
+      rest of D2: hinge pins/bores, servo choice + torque margins, deflection parameter
+      wired to the visual and the D6 mixer.
 
 **Done when:** every moving surface has a modeled actuator with a positive torque margin,
 servo bays print, and the kinematic sweep passes at parameter extremes.
@@ -149,6 +234,14 @@ servo bays print, and the kinematic sweep passes at parameter extremes.
 ---
 
 ## 5. Phase D3 — Power & mass integration (M)
+
+- [x] **D3-pre: central pod, shape controls** — DONE: the `body-pod` teardrop is now a
+      spec-driven part (`podDrop`/`podR`/`podWall` in the schema, model defaults, and
+      live sliders under a "Central pod" group; the viewport draws it in a distinct
+      opaque orange so it reads through the ghost wing). The sled's nose hinge and
+      forward spine FOLLOW the pod belly, so reshaping the pod re-rigs the sled
+      automatically. This is the central compartment D3/D4 fill: battery/ESC/avionics
+      bays next.
 
 - [ ] **D3.1** Finish the **one-device merge** (deferred ROADMAP Phase 1 UI work): the
       belly pod is the *selected* KENODYNE motor build, not a placeholder barrel; motor

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { TAU, clamp } from '../lib/math.js';
 import { P, ENG, WING, DUCT, HULL } from './model.js';
 import { wingGeom, leStrip } from './geometry/wing.js';
+import { buildBodyPod, buildSled, elevonBand, elevonRimT } from './solids.js';
 import { floorHalf, roofAt, plenumBox, wingBand, wallPlate, floorPlate, mouthBox } from './geometry/floor.js';
 import { loftFrames, ductBounds } from './geometry/ducts.js';
 import { scene } from './scene.js';
@@ -132,6 +133,32 @@ function build3D(S){
         put(eng, 'nacelle', nac);
     }
 
+    // CENTRAL BODY POD + SLED (D1.7 third design) — drawn from the PRINT builders
+    // themselves (solids.js bodyPod/sled), so viewport and printer cannot drift. The pod
+    // is the teardrop compartment the centre was missing; the sled pivots at its
+    // nose-belly, swoops down, runs a flat contact line under the whole craft and ends
+    // in the catch/launch loop. Toggled with the nacelle. DEFENSIVE: this is the newest
+    // block in the render path — if the solid builders ever fail in a given environment,
+    // the rest of the drone must still draw rather than take the whole scene down.
+    {
+        const toGeo = s => {
+            const g2 = new THREE.BufferGeometry();
+            g2.setAttribute('position', new THREE.Float32BufferAttribute(s.V, 3));
+            g2.setIndex(Array.from(s.I));
+            g2.computeVertexNormals();
+            return g2;
+        };
+        const spec = { airframe: { ...P } };
+        const podMat = new THREE.MeshStandardMaterial({ color: 0xd9a066, roughness: 0.55, metalness: 0.1 });
+        const sledMat = new THREE.MeshStandardMaterial({ color: 0x8a94a6, roughness: 0.6, metalness: 0.25 });
+        try {
+            for (const s of buildBodyPod(spec)) put(group, 'nacelle', new THREE.Mesh(toGeo(s), podMat));
+            for (const s of buildSled(spec)) put(group, 'nacelle', new THREE.Mesh(toGeo(s), sledMat));
+        } catch (e){
+            console.warn('pod/sled viewport build failed — drawing the rest of the drone without them:', e.message);
+        }
+    }
+
     // PORTS ON THE WING, top and bottom, at their real stations — the thing this page is now about.
     for (const s of S.st){
         const c2 = WING.chord(s.fm);
@@ -164,6 +191,21 @@ function build3D(S){
                     color: both ? 0xff5445 : openF > 0.02 ? (S.sucking ? 0x59c7ff : 0x5ad46a) : 0xa8b2c0,
                     roughness: 0.45, metalness: 0.2 })));
         }
+    }
+    // ELEVON HINGE SEAMS (D2.7). The TE control surfaces are print parts; the seam
+    // extents come FROM the print builders (solids.js elevonBand/elevonRimT), so the
+    // viewport marks the hinge line wherever the shells actually cut it. Until the
+    // deflection parameter lands with D2 actuation, the marker is all there is.
+    {
+        const seamMat = new THREE.MeshStandardMaterial({ color: 0x060b12, roughness: 0.98 });
+        const { e0, e1 } = elevonBand();
+        const tRim = elevonRimT(WING);
+        for (const sideSign of [1, -1])
+            for (const sgn of [1, -1])
+                put(group, 'ports', new THREE.Mesh(
+                    leStrip(sideSign, e0, e1, tRim - 0.008, tRim + 0.009,
+                        ax => WING.gull(ax) + sgn*WING.skinOff(ax, tRim), 0.7),
+                    seamMat));
     }
         // ARC BOSS SWEEP — the collar's raised sector pads and throats. A rectangle parallel-transported
         // along an arc, closed at both ends. This is the ONLY swept-tube path left in the file: the wing

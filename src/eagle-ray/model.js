@@ -11,6 +11,8 @@ const P = {
     motorLen: 74,                                       // blue annulus → end of the exhaust cone
     motorPos: 90,                                       // + moves the whole motor AFT of the root TE
     motorDrop: 31,                                      // engine axis BELOW the root centreline — belly pod
+    podDrop: 6, podR: 24, podWall: 2,                   // the central teardrop pod: depth below camber,
+                                                        // max radius, wall thickness (sled hinges on it)
     tailLen: 110, tailW: 22, tailDef: 8, tailAz: 0,
     // What is drawn. Every part of the airframe can be hidden independently, so an assembly can be
     // inspected the way it is built: skin off to see the passages, passages off to see the collar.

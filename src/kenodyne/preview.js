@@ -560,7 +560,12 @@ function updatePreview(){
     const parts = buildBody(P, L);        // built ONCE per rebuild — ghosts reuse it
     try {
         L.joint = auditJoint(P, L, parts);
-        for (const r of L.joint) if (r.indexOf('FAIL') === 0) L.warn.push('JOINT ' + r.slice(6));
+        for (const r of L.joint) if (r.indexOf('FAIL') === 0){
+            L.warn.push('JOINT ' + r.slice(6));
+            if (Array.isArray(L.diags))
+                L.diags.push({ code: 'MOTOR.JOINT_FAIL', severity: 'block', path: 'assembly',
+                               value: null, hint: 'JOINT ' + r.slice(6) });
+        }
         console.log('[joint audit]\n' + L.joint.join('\n'));
     } catch (e){ L.warn.push('joint audit crashed: ' + e.message); }
     // ghost rotor (preview only — never exported)

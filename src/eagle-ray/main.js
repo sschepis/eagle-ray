@@ -44,16 +44,21 @@ const BIND = [['p-dp','dp',0], ['p-v','vAir',0], ['p-bal','balance',2], ['p-cc',
               ['p-m','massG',0], ['p-span','span',0], ['p-ch','chord',0], ['p-tc','tc',1], ['p-le','leFull',0],
               ['p-cg','cgBelow',0], ['p-n','n',0], ['p-occ','portOpen',0], ['p-bl','motorLen',0], ['p-re','motorPos',0],
               ['p-dr','motorDrop',0],
+              ['p-pdr','podDrop',0], ['p-pr','podR',0], ['p-pw','podWall',1],
               ['p-tl','tailLen',0], ['p-tw','tailW',0], ['p-td','tailDef',0], ['p-ta','tailAz',0]];
 function syncOne(id, key, dec){
     const el = document.getElementById(id), lab = document.getElementById('v-' + id.slice(2));
+    if (!el) return;                                     // stale cached HTML without this slider must
+                                                         // not kill the whole app — skip, don't throw
     el.value = P[key];
     if (Number.isFinite(+el.value) && +el.value !== P[key]) P[key] = +el.value;   // slider is the authority
     lab.textContent = (+el.value).toFixed(dec);
 }
 for (const [id, key, dec] of BIND){
     syncOne(id, key, dec);
-    document.getElementById(id).oninput = e => {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.oninput = e => {
         P[key] = parseFloat(e.target.value);
         document.getElementById('v-' + id.slice(2)).textContent = P[key].toFixed(dec);
         if (key === 'n'){ P.portsTop = []; P.portsBot = []; sectorButtons(); }
@@ -244,7 +249,8 @@ document.getElementById('b-json').onclick = () => {    // the same document that
 // ───── persistence ─────
 // Everything the user can change lives in P, so the whole of P is the save file. Written on every render and
 // on every clip change, which is every path a control can take.
-const SAVE_KEY = 'manta.settings.v5';
+const SAVE_KEY = 'manta.settings.v6';   // v6: post straight-shot ducts / pod / sled — old saves
+                                        // carried pre-rewrite edits that no longer apply
 // THE ROUTES ARE WRITTEN OUT IN FULL, not as deltas. P holds only what the user CHANGED — gateEdits and
 // gateDrops — which is the right authority (the route stays derived, so moving the motor still reroutes),
 // but it means an untouched model stores literally "{}" for its routing. The complete bounds array is the
@@ -303,12 +309,19 @@ function saveP(){
     } catch (e) {}
 }
 function loadP(){
-    let raw = null;
-    try { raw = localStorage.getItem(SAVE_KEY); } catch (e) {}
+    let raw = null, fromV5 = false;
+    try {
+        raw = localStorage.getItem(SAVE_KEY);
+        if (!raw){                                       // v5 → v6 migration: the duct rewrite only
+            raw = localStorage.getItem('manta.settings.v5');   // invalidated the ROUTE EDITS — every other
+            fromV5 = !!raw;                              // setting the user chose is still theirs to keep
+        }
+    } catch (e) {}
     if (!raw) return;
     let o = null;
     try { o = JSON.parse(raw); } catch (e) { return; }
     if (!o || typeof o !== 'object') return;
+    if (fromV5){ delete o.gateEdits; delete o.gateDrops; delete o.boxEdits; delete o.drawn; }
     // Merge rather than replace: a stored file from an older build must not delete keys this build needs.
     // VISIBILITY IS NOT RESTORED. It is a viewing state, not a setting, and a session that ended with parts
     // hidden should not open with an invisible aircraft — which is exactly what happened.

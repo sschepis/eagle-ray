@@ -40,6 +40,26 @@
       "id": "tail",
       "name": "Tail vane",
       "notes": "printable — see airframe STL export"
+    },
+    {
+      "id": "elevons",
+      "name": "Elevons",
+      "notes": "TE control surfaces (D2.7): printable bodies + shell bays; actuation lands with D2"
+    },
+    {
+      "id": "sled",
+      "name": "Sled (2-arm + loop)",
+      "notes": "one piece, U-shaped: two arms hinged at the pod nose (where intake meets wing), joined at the back — no eye. Bistable: landing skid/arrestor catch back, catapult hook forward; spring + servo release is D2 hardware"
+    },
+    {
+      "id": "servo-bays",
+      "name": "Servo bays",
+      "notes": "HK-5330 ×8 (one per flap), registry-dimensioned trays on the floor plate; arm reaches to the flap horn; pushrod = ROD_06 stock"
+    },
+    {
+      "id": "body-pod",
+      "name": "Central body pod",
+      "notes": "teardrop fuselage on the centreline — the central compartment (D3/D4); carries the sled clevises"
     }
   ]
 }
