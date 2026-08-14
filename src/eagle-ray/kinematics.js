@@ -7,7 +7,7 @@
 // recess floor, the pushrod never binds, and the arm actually SWINGS enough that
 // servo resolution and mechanical slop don't eat the control surface's travel.
 // ─────────────────────────────────────────────────────────────────────────────
-import { mkModel, flapHornPoint, servoArmPivotY, SERVO_TRAY } from './solids.js';
+import { mkModel, BELLCRANK, bellcrankLayout, elevonBand, elevonRimT } from './solids.js';
 import { actuator } from '../core/registries.js';
 import { diag } from '../core/diagnostics.js';
 
@@ -28,11 +28,10 @@ export function flapKinematicsCheck(spec){
     const m = mkModel(spec);
     const { P, WING } = m;
     const S2 = P.span/2;
-    const N2 = Math.max(1, Math.round(P.n) || 2);
     const N = Math.max(1, Math.round(P.n) || 2);
     const sv = actuator('SV_HK5330');
     const travel = (sv && sv.travelDeg ? sv.travelDeg : 120)/2*0.9;   // usable ± from neutral
-    const armLen = 6, tServo = SERVO_TRAY.tS, hornT = 0.20, hornTipDepth = 2.9;
+    const armLen = BELLCRANK.armLen, hornTipDepth = 2.9;
     const tA = WING.tSlot[0], tB = WING.tSlot[1];
     const flapChordOf = ax => WING.chord(ax)*(tB - tA);
     const lipDip = Math.abs(1.9 - WING.slotDepth()*0.95);           // the forward lip's dip, mm per full open
@@ -40,52 +39,59 @@ export function flapKinematicsCheck(spec){
 
     const x0 = WING.xRoot(), wSt = WING.bandW()/N;
     for (let i = 0; i < N; i++){
-        const axS0 = (x0 + wSt*i)/S2, axS1 = (x0 + wSt*(i + 1))/S2;
-        const pad = (axS1 - axS0)*0.06;
-        const axH = (axS0 + pad*1.4 + axS1 - pad*1.4)/2;        // horn at flap mid-span
-        const axS = (axS0 + axS1)/2;                             // servo at station centre
-        const cH = WING.chord(axH), cS = WING.chord(axS);
-        const zH = WING.zLE(axH) - cH*tB;                        // hinge line
-        const yH = WING.gull(axH) + WING.skinOff(axH, tB);
-        // The horn the sweep swings is the horn portFlaps PRINTS — same plate, same
-        // hole — and the arm pivots where servoBays puts the spline, not a re-derivation.
-        const { zHorn, yHole } = flapHornPoint(m, axH, 1);
-        const dz0 = zHorn - zH, dy0 = yHole - yH;                // hole − hinge, closed state
-        const zS = WING.zLE(axS) - cS*tServo;
-        const yS = servoArmPivotY(m, axS);
-        // Shaft SPANWISE (the servo lies flat, long axis chordwise): the arm sweeps the
-        // y-z plane — the plane the horn actually dips in. A vertical shaft would swing
-        // the arm in x-z and the linkage would lock, pushrod-rigid, at 0° of motion.
-        const Tx = () => S2*axS;
-        const Ty = phi => yS + armLen*Math.sin(phi);
-        const Tz = phi => zS + armLen*Math.cos(phi);
-        const T0 = [Tx(), Ty(0), Tz(0)];
-        const thFull = Math.atan2(lipDip, flapChordOf(axH));
-        const sweep = 33, phis = [];
+        const ax = (x0 + wSt*(i + 0.5))/S2;                      // servo + horn share the station centre
+        const cH = WING.chord(ax);
+        const zH = WING.zLE(ax) - cH*tB;                         // hinge line
+        const yH = WING.gull(ax) + WING.skinOff(ax, tB);
+        // THE LINKAGE IS THE PRINT (D2.4 PASS 2): bellcrankLayout is the statement the
+        // bellcrank, post, arm and horn in servoBays/portFlaps are built from — the sweep
+        // swings exactly that mechanism. Two rigid pushrods: horn→output tip, input tip→arm.
+        const L2 = bellcrankLayout(m, ax);
+        const horn = L2.horn;
+        const dz0 = horn.zHorn - zH, dy0 = horn.yHole - yH;      // hole − hinge, closed state
+        const thFull = Math.atan2(lipDip, flapChordOf(ax));
+        const sweep = 33, thetas = [];
+        let lastTheta = L2.th0;
         for (let k = 0; k <= sweep; k++){
             const f = k/sweep, th = thFull*f;
             const [hy, hz] = rotAboutX(yH, zH, dy0, dz0, th);
-            const H = [S2*axH, hy, hz];
-            const Lp = Math.hypot(H[0] - T0[0], H[1] - T0[1], H[2] - T0[2]);
-            // solve φ (bisection): |H − T(φ)| = Lp
-            let lo = -Math.PI/2, hi = Math.PI/2;
-            const err = phi => Math.abs(Math.hypot(H[0] - Tx(), H[1] - Ty(phi), H[2] - Tz(phi)) - Lp);
-            for (let b = 0; b < 42; b++){
-                const m1 = (lo + hi)/2;
-                if (err(m1 - 1e-6) < err(m1 + 1e-6)) hi = m1; else lo = m1;
+            const H = { y: hy, z: hz };
+            // φ: output arm rotation with the horn pushrod rigid (Lp2)
+            let lo = -1.0, hi = 1.0;
+            const e2 = phi => {
+                const T = { y: L2.yP + BELLCRANK.bOut*(Math.cos(phi)*L2.dOut0.y - Math.sin(phi)*L2.dOut0.z),
+                            z: L2.zP + BELLCRANK.bOut*(Math.sin(phi)*L2.dOut0.y + Math.cos(phi)*L2.dOut0.z) };
+                return Math.abs(Math.hypot(T.y - H.y, T.z - H.z) - L2.Lp2);
+            };
+            for (let b = 0; b < 46; b++){
+                if (e2(lo) < e2(hi)) hi = (lo + hi)/2; else lo = (lo + hi)/2;
             }
             const phi = (lo + hi)/2;
-            if (err(phi) > 0.5) break;                           // pushrod binds — stop
-            phis.push({ f, phi });
+            const I = { y: L2.yP + BELLCRANK.aIn*(Math.cos(phi)*L2.dIn0.y + Math.sin(phi)*L2.dIn1.y),
+                        z: L2.zP + BELLCRANK.aIn*(Math.cos(phi)*L2.dIn0.z + Math.sin(phi)*L2.dIn1.z) };
+            // θ: servo arm rotation with the input pushrod rigid (Lp1), branch-stable
+            let l2 = lastTheta - 0.7, h2 = lastTheta + 0.7;
+            const e1 = t => Math.abs(Math.hypot(L2.yS + armLen*Math.sin(t) - I.y,
+                                                L2.zS + armLen*Math.cos(t) - I.z) - L2.Lp1);
+            for (let b = 0; b < 46; b++){
+                if (e1(l2) < e1(h2)) h2 = (l2 + h2)/2; else l2 = (l2 + h2)/2;
+            }
+            const theta = (l2 + h2)/2;
+            if (e2(phi) > 0.4 || e1(theta) > 0.4) break;        // pushrod binds — stop
+            lastTheta = theta; thetas.push(theta);
         }
-        const openF = phis.length ? phis[phis.length - 1].f : 0;
-        const sweepDeg = phis.length > 1
-            ? Math.abs(phis[phis.length - 1].phi - phis[0].phi)*180/Math.PI : 0;
-        const maxPhi = phis.reduce((a, p) => Math.max(a, Math.abs(p.phi)), 0)*180/Math.PI;
-        const recess = Math.min(WING.slotDepth(), WING.skinOff(axH, tA + (tB - tA)*hornT)*0.8);
+        const openF = thetas.length/(sweep + 1);
+        const sweepDeg = thetas.length > 1
+            ? Math.abs(thetas[thetas.length - 1] - thetas[0])*180/Math.PI : 0;
+        // the arm's ELECTRICAL neutral is the middle of its closed→open stroke (subtrim);
+        // the travel gate checks deflection from there
+        const mid = thetas.length
+            ? (thetas[0] + thetas[thetas.length - 1])/2 : L2.th0;
+        const maxPhi = thetas.reduce((a, t) => Math.max(a, Math.abs(t - mid)), 0)*180/Math.PI;
+        const recess = Math.min(WING.slotDepth(), WING.skinOff(ax, tA + (tB - tA)*0.20)*0.8);
         const hornClear = recess - hornTipDepth;                 // plate TIP (0.7+2.2 in), not the hole
         values.push({ duct: (i === 0 ? 'U/L' : 'U/L') + i, station: i,
-                      flapChordMm: +flapChordOf(axH).toFixed(1), fullOpenDeg: +(thFull*180/Math.PI).toFixed(1),
+                      flapChordMm: +flapChordOf(ax).toFixed(1), fullOpenDeg: +(thFull*180/Math.PI).toFixed(1),
                       openFReached: +openF.toFixed(2), armSweepDeg: +sweepDeg.toFixed(1),
                       maxArmDeg: +maxPhi.toFixed(1), hornClearMm: +hornClear.toFixed(2) });
         if (openF < 0.95)
@@ -105,5 +111,89 @@ export function flapKinematicsCheck(spec){
     const elevonPhi = Math.asin(Math.min(1, 8*Math.sin(20*Math.PI/180)/armLen))*180/Math.PI;
     diagnostics.push(diag('MECH.ELEVON_SWEEP', 'info', 'airframe.span', +elevonPhi.toFixed(1),
         `elevon ±20° needs ${elevonPhi.toFixed(1)}° of arm at the planned 8 mm horn — comfortable in registry travel`));
+    return { values, diagnostics, fidelity: 'L0' };
+}
+
+// ───────────── elevon actuation (D2.7) ─────────────
+// One HK-5330 per elevon in a bay-bridging tray: 8 mm horn lever, 6 mm arm. Gates the
+// deflection range (±20° design, elevonDef slider ±25), the arm travel it costs, and
+// the hinge torque at max efflux against the servo's stall through the linkage.
+export function elevonActuationCheck(spec){
+    const m = mkModel(spec);
+    const { P, WING } = m;
+    const sv = actuator('SV_HK5330');
+    const travel = (sv && sv.travelDeg ? sv.travelDeg : 120)/2*0.9;
+    const stallNmm = (sv && sv.torqueKgCm ? sv.torqueKgCm : 0.9)*98.1;
+    const horn = 8, armLen = BELLCRANK.armLen;
+    const def = P.elevonDef || 0;
+    const armSweep = 2*Math.asin(Math.min(1, horn*Math.sin(def*Math.PI/180)/(2*armLen)))*180/Math.PI;
+    // hinge torque: elevon area × dynamic pressure at the slider's top airspeed, cp at
+    // half the surface chord
+    const S2 = P.span/2;
+    const { e0, e1 } = elevonBand();
+    const axS = (e0 + e1)/2;
+    const c = WING.chord(axS);
+    const elevChord = c*(0.995 - elevonRimT(WING));
+    const area = (e1 - e0)*S2*elevChord*1e-6;                    // m², one face
+    const vAir = Math.max(10, P.vAir || 25);
+    const q = 0.5*1.225*vAir*vAir;
+    const hingeNmm = q*area*(elevChord/2*1e-3)*1000;
+    const capNmm = stallNmm*horn/armLen;
+    const values = [{ defDeg: def, armSweepDeg: +armSweep.toFixed(1),
+                      hingeTorqueNmm: +hingeNmm.toFixed(2), capabilityNmm: +capNmm.toFixed(1) }];
+    const diagnostics = [];
+    if (Math.abs(def) > 25)
+        diagnostics.push(diag('MECH.ELEVON_RANGE', 'warn', 'airframe.elevonDef', +def.toFixed(0),
+            `elevon deflection ${def.toFixed(0)}° is beyond the designed ±25°`));
+    if (armSweep > travel)
+        diagnostics.push(diag('MECH.ELEVON_TRAVEL', 'warn', 'airframe.elevonDef', +armSweep.toFixed(1),
+            `${def.toFixed(0)}° of elevon costs ${armSweep.toFixed(0)}° of arm — beyond the servo's usable ±${travel.toFixed(0)}°`));
+    if (capNmm < hingeNmm)
+        diagnostics.push(diag('MECH.ELEVON_TORQUE', 'block', 'airframe.elevonDef', +hingeNmm.toFixed(1),
+            `elevon hinge torque ${hingeNmm.toFixed(1)} N·mm at max efflux exceeds the HK-5330's ${capNmm.toFixed(0)} N·mm through the linkage`));
+    else
+        diagnostics.push(diag('MECH.ELEVON_TORQUE', 'info', 'airframe.elevonDef', +(capNmm/hingeNmm).toFixed(1),
+            `elevon torque margin ×${(capNmm/hingeNmm).toFixed(1)} — HK-5330, 8 mm horn, 6 mm arm`));
+    return { values, diagnostics, fidelity: 'L0' };
+}
+
+// ───────────── tail-vane actuation (D2.5) ─────────────
+// Two ES9051 submicros: azimuth through the hub's 4 mm capstan drum (arm/drum ratio 1.5),
+// tilt through the 10 mm lever + pushrod. Gates: mechanism travel covers the parameter
+// ranges (tailAz 0–240, tailDef 0–30), servo torque beats the vane's hinge torque at
+// max efflux, and the parts in the jet stay under the servo's stall.
+export function vaneActuationCheck(spec){
+    const m = mkModel(spec);
+    const { P, ENG } = m;
+    const sv = actuator('SV_ES9051');
+    const travel = (sv && sv.travelDeg ? sv.travelDeg : 180)/2*0.9;
+    const stallNmm = (sv && sv.torqueKgCm ? sv.torqueKgCm : 0.5)*98.1;
+    const armLen = BELLCRANK.armLen, drumR = 4, tiltLever = 10;
+    // azimuth capacity: the drum wins ratio armLen/drumR on every servo degree
+    const azCapacity = travel*armLen/drumR;
+    const tiltCapacityDeg = Math.asin(Math.min(1, armLen*Math.sin(travel*Math.PI/180)/tiltLever))*180/Math.PI;
+    // hinge torque at max efflux: vane as a flat plate at the slider's top airspeed
+    const vAir = Math.max(10, P.vAir || 25);
+    const q = 0.5*1.225*vAir*vAir;                              // Pa
+    const A = (P.tailLen || 110)*(2*(P.tailW || 22))*1e-6;      // m², both faces approx
+    const cpLever = (P.tailLen || 110)/2*1e-3;                  // m, mid-blade
+    const hingeNmm = q*A*cpLever*1000;
+    const capNmm = stallNmm*Math.max(tiltLever, drumR)/armLen;  // at the vane axis
+    const values = [{ azimuthAuthorityDeg: +azCapacity.toFixed(0),
+                      tiltAuthorityDeg: +tiltCapacityDeg.toFixed(1),
+                      hingeTorqueNmm: +hingeNmm.toFixed(2), capabilityNmm: +capNmm.toFixed(1) }];
+    const diagnostics = [];
+    if (P.tailDef > tiltCapacityDeg)
+        diagnostics.push(diag('MECH.VANE_TILT_TRAVEL', 'block', 'airframe.tailDef', +P.tailDef.toFixed(0),
+            `tail deflection ${P.tailDef.toFixed(0)}° exceeds the tilt mechanism's ${tiltCapacityDeg.toFixed(0)}°`));
+    if (Math.abs(P.tailAz - 120) > azCapacity)
+        diagnostics.push(diag('MECH.VANE_AZ_TRAVEL', 'block', 'airframe.tailAz', +P.tailAz.toFixed(0),
+            `tail azimuth ${P.tailAz.toFixed(0)}° exceeds the drum's ±${azCapacity.toFixed(0)}° from mid-travel`));
+    if (capNmm < hingeNmm)
+        diagnostics.push(diag('MECH.VANE_TORQUE', 'block', 'airframe.tailW', +hingeNmm.toFixed(1),
+            `vane hinge torque ${hingeNmm.toFixed(1)} N·mm at max efflux exceeds the servos' ${capNmm.toFixed(0)} N·mm`));
+    else
+        diagnostics.push(diag('MECH.VANE_TORQUE', 'info', 'airframe.tailW', +(capNmm/hingeNmm).toFixed(0),
+            `vane torque margin ×${(capNmm/hingeNmm).toFixed(0)} at max efflux — both ES9051s, arm/drum 6/4 mm`));
     return { values, diagnostics, fidelity: 'L0' };
 }

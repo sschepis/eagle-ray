@@ -22,7 +22,7 @@ import { solidVolume } from '../lib/solid.js';
 import { unionSolidsManifold, solidsToJscad, jscadTo3MF } from './convert.js';
 import { buildAirframeParts } from '../eagle-ray/solids.js';
 import { wingStructureCheck, ductHealthCheck } from '../eagle-ray/structure.js';
-import { flapKinematicsCheck } from '../eagle-ray/kinematics.js';
+import { flapKinematicsCheck, vaneActuationCheck, elevonActuationCheck } from '../eagle-ray/kinematics.js';
 
 /**
  * Build and export the whole drone (motor kit + airframe print parts) from a
@@ -196,7 +196,21 @@ export async function exportDevice(spec, { outDir = 'out', stl = true, m3f = fal
     console.log(`kinematics: flap full-open ${kinematics.values[0] ? kinematics.values[0].fullOpenDeg : '?'}° · arm sweep ` +
                 `${kinematics.values.map(v => v.armSweepDeg + '°').join('/')} · ` +
                 `${kinematics.diagnostics.filter(d => d.severity !== 'info').length} finding(s)`);
+    const vane = vaneActuationCheck(spec);
+    for (const d of vane.diagnostics)
+        diags.push({ severity: d.severity, source: 'airframe.vane', text: `${d.code}: ${d.hint}` });
+    console.log(`vane: azimuth ±${vane.values[0].azimuthAuthorityDeg}° · tilt ${vane.values[0].tiltAuthorityDeg}° · ` +
+                `torque ×${(vane.values[0].capabilityNmm/vane.values[0].hingeTorqueNmm).toFixed(0)} · ` +
+                `${vane.diagnostics.filter(d => d.severity !== 'info').length} finding(s)`);
+    const elevon = elevonActuationCheck(spec);
+    for (const d of elevon.diagnostics)
+        diags.push({ severity: d.severity, source: 'airframe.elevon', text: `${d.code}: ${d.hint}` });
+    console.log(`elevon: def ${elevon.values[0].defDeg}° · arm ${elevon.values[0].armSweepDeg}° · ` +
+                `torque ×${(elevon.values[0].capabilityNmm/elevon.values[0].hingeTorqueNmm).toFixed(1)} · ` +
+                `${elevon.diagnostics.filter(d => d.severity !== 'info').length} finding(s)`);
     summary.kinematics = kinematics;
+    summary.vane = vane;
+    summary.elevon = elevon;
     const summaryPath = join(outDir, 'summary.json');
     await writeFile(summaryPath, JSON.stringify({
         specVersion: (spec && spec.specVersion) ?? null,

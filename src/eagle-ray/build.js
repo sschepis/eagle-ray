@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { TAU, clamp } from '../lib/math.js';
 import { P, ENG, WING, DUCT, HULL } from './model.js';
 import { wingGeom, leStrip } from './geometry/wing.js';
-import { buildBodyPod, buildSled, elevonBand, elevonRimT } from './solids.js';
+import { buildBodyPod, buildSled, buildElevons, elevonBand, elevonRimT } from './solids.js';
 import { floorHalf, roofAt, plenumBox, wingBand, wallPlate, floorPlate, mouthBox } from './geometry/floor.js';
 import { loftFrames, ductBounds } from './geometry/ducts.js';
 import { scene } from './scene.js';
@@ -192,14 +192,23 @@ function build3D(S){
                     roughness: 0.45, metalness: 0.2 })));
         }
     }
-    // ELEVON HINGE SEAMS (D2.7). The TE control surfaces are print parts; the seam
-    // extents come FROM the print builders (solids.js elevonBand/elevonRimT), so the
-    // viewport marks the hinge line wherever the shells actually cut it. Until the
-    // deflection parameter lands with D2 actuation, the marker is all there is.
+    // ELEVONS (D2.7). The TE control surfaces ARE print parts — buildElevons returns
+    // the very solids the printer gets, deflected by elevonDef about the hinge line —
+    // plus the seam markers at the rim so the hinge gap reads against the bay.
     {
         const seamMat = new THREE.MeshStandardMaterial({ color: 0x060b12, roughness: 0.98 });
+        const elevMat = new THREE.MeshStandardMaterial({ color: 0x4d5563, roughness: 0.7, metalness: 0.15 });
         const { e0, e1 } = elevonBand();
         const tRim = elevonRimT(WING);
+        const toGeo = s => {
+            const g2 = new THREE.BufferGeometry();
+            g2.setAttribute('position', new THREE.Float32BufferAttribute(s.V, 3));
+            g2.setIndex(Array.from(s.I));
+            g2.computeVertexNormals();
+            return g2;
+        };
+        for (const s of buildElevons({ airframe: { ...P } }))
+            put(group, 'ports', new THREE.Mesh(toGeo(s), elevMat));
         for (const sideSign of [1, -1])
             for (const sgn of [1, -1])
                 put(group, 'ports', new THREE.Mesh(

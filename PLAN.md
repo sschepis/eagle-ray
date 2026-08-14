@@ -202,31 +202,32 @@ Turn port open % from a slider into hardware.
       top/bottom port states. Lower trays are the upper ones mirrored about the camber.
       Flap horns land on the port-flaps part (0.8 mm plate, 2.5 mm into the recess, near
       the forward lip). Pushrod = ROD_06 stock; linkage kinematics swept in D2.4.
-- [ ] **D2.4** **Flap kinematics sweep** 0–100% at parameter extremes — FIRST PASS DONE:
-      `src/eagle-ray/kinematics.js` `flapKinematicsCheck` solves the arm angle per open
-      step (rigid pushrod, bisection) and gates what can be gated: no bind, arm inside
-      registry travel, horn 1.4 mm off the recess floor. The sweep caught a real flaw:
-      the horn dips in y while the pushrod runs fore-aft, so the arm sweeps only
-      2.3–2.9° for full flap travel (`MECH.FLAP_RESOLUTION` warn) — servo resolution and
-      slop eat the range. Also fixed en route: servo shaft must lie SPANWISE (a vertical
-      shaft locks the linkage at 0°), and the horn moved to the forward lip (a hinge-side
-      horn barely moves) at 2.2 mm tall (floor clearance). PASS 2 queued: per-station
-      floor bellcrank or ES9051 digital servos (0.044°/step) to recover resolution;
-      parameter-extreme sweep once the mechanism is final.
-- [ ] **D2.5** **Tail-vane actuation**: 2-DOF driver for the ball-and-socket vane (two
-      micro servos + pushrods or gimbal cage) with exhaust clearance; deflection/azimuth
-      limits wired to the existing `tailDef/tailAz` params.
+- [x] **D2.4** **Flap kinematics sweep** 0–100% at parameter extremes — PASS 2 DONE
+      (2026-08-13): PASS 1's direct pushrod failed its own sweep (the horn hole at the
+      LE and the arm at 30 % chord sit ~49 mm apart fore-aft, so the ~0.9 mm horn dip
+      reached the arm through a 10° pushrod — 2.1° of arm for full flap travel). PASS 2
+      inserts the printed **floor bellcrank** (`BELLCRANK`, solids.js): 3 mm output arm
+      takes the horn dip through a near-vertical pushrod, 7 mm input arm presents it to
+      the servo as a fore-aft stroke, arm installed 60° off its pushrod line at closed.
+      The sweep (kinematics.js, same `bellcrankLayout` statement the print reads) clears
+      every parameter extreme with 27–45° of arm, ±15–30° deflection, zero binds — 0
+      findings in the export gate. En route: flapHornPoint fixed to hang the plate from
+      the flap skin AT THE HOLE'S chord station, not the hinge station.
+- [x] **D2.5** **Tail-vane actuation** — DONE: two ES9051 submicros on a shelf under
+      the jet radius; azimuth through a 4 mm capstan drum on the vane hub (ratio 1.5,
+      authority ±122° — the slider now tops out at 240°), tilt through a 10 mm lever
+      pushrod (authority 36° over the 0–30° range). `vaneActuationCheck` gates travel
+      and hinge torque at max efflux (margin ×2 at defaults) and the mechanism prints
+      into the tail-vane part.
 - [ ] **D2.6** *(optional, decide after D5.4)* Collar sector shutters for engine-side trim.
-- [ ] **D2.7** **Elevons** (decision 2026-08-13): one per wing on the empty TE band aft of
-      the plenums (hinge ~80 % chord, outboard span for roll arm). Purpose: the guaranteed
-      control floor — dead-stick recovery when the engine (and with it all port suction
-      and vane authority) quits, servo-rate gust response, and free pitch trim while the
-      circulation-control system is being validated. End state: port-primary control with
-      elevons as trim/backup. No rudder — no vertical surface exists; split-elevon drag
-      yaw is a software option later. First increment DONE: printable elevon bodies +
-      shell cutouts (TE notches) + hinge-seam markers in the viewport. Remaining with the
-      rest of D2: hinge pins/bores, servo choice + torque margins, deflection parameter
-      wired to the visual and the D6 mixer.
+- [x] **D2.7** **Elevons** — DONE: one per wing on the TE band (hinge ~80 % chord),
+      PIN_10 knuckle pairs on the shared hinge line, HORN_08 pushrod horns, one HK-5330
+      per surface in a bay-bridging tray (elevon-servos part). `elevonActuationCheck`
+      gates the ±25° range, arm travel and hinge torque (margin ×2.9 at defaults).
+      `elevonDef` is a live slider and the viewport draws the very print solids,
+      deflected about the hinge line; the print builds neutral. Port-primary control
+      with elevons as trim/backup; split-elevon drag yaw and roll mixing land with the
+      D6 mixer.
 
 **Done when:** every moving surface has a modeled actuator with a positive torque margin,
 servo bays print, and the kinematic sweep passes at parameter extremes.

@@ -275,6 +275,11 @@ function collar(m){
 }
 
 // ───────────── tail-vane: straight prism vane on a ball-joint socket ─────────────
+// D2.5 actuation: TWO ES9051 submicro servos on a shelf below the jet radius. The
+// azimuth servo drives the hub's capstan drum through a wrapped line (ratio armLen/drumR
+// = 6/4 — the drum is the ring's winch); the tilt servo drives a 10 mm lever on the
+// hub via pushrod. The hub (drum + lever) sits aft of the ball, IN the jet — jet vanes
+// must; the parts align with the flow and the torque gate checks them at max efflux.
 function tailVane(m){
     const { P, ENG } = m;
     const R = ENG.r, yE = ENG.yAxis(), zA2 = ENG.zAft();
@@ -292,7 +297,30 @@ function tailVane(m){
     }
     const socket = revolveZ(prof, 32);
     transXY(socket, 0, yE, 0);
-    return [vane, socket];
+    const parts = [vane, socket];
+    // ─── the actuation hub: azimuth capstan drum + tilt lever, aft of the ball ───
+    {
+        const drum = revolveZ([[0, zA2 + 2], [4, zA2 + 2], [4, zA2 + 9], [0, zA2 + 9]], 24);
+        transXY(drum, 0, yE, 0);
+        parts.push(drum);
+        // tilt lever: radial arm DOWN from the hub (pushrod from the shelf servo below)
+        const lev = box(-1.2, 1.2, yE - 10, yE - 2, zA2 + 3, zA2 + 5);
+        parts.push(lev);
+        // servo shelf under the jet radius, two ES9051 pockets side by side (spanwise)
+        const sv = actuator('SV_ES9051');
+        const L = sv ? sv.dimsMm[0] : 19.8, W2 = sv ? sv.dimsMm[1] : 8, H = sv ? sv.dimsMm[2] : 16.5;
+        const yT0 = yE - R - 4, zT0 = zA2 - 2;
+        parts.push(box(-16, 16, yT0, yT0 + 2, zT0 - 12, zT0 + 14));
+        for (const cx of [-9.5, 9.5]){
+            parts.push(box(cx - L/2 - 1, cx + L/2 + 1, yT0 + 2, yT0 + 2 + H + 1, zT0 - W2/2 - 1, zT0 + W2/2 + 1));
+            parts.push(box(cx - L/2 - 1, cx - L/2, yT0 + 2, yT0 + 2 + H + 1, zT0 - W2/2 - 1, zT0 + W2/2 + 1));
+            parts.push(box(cx + L/2, cx + L/2 + 1, yT0 + 2, yT0 + 2 + H + 1, zT0 - W2/2 - 1, zT0 + W2/2 + 1));
+            // 6 mm arm at the closed angle for this axis (printed; hole drilled)
+            const arm = box(cx - 1.5, cx + 1.5, yT0 + 2 + H + 1, yT0 + 2 + H + 2.5, zT0 + 3, zT0 + 9);
+            parts.push(arm);
+        }
+    }
+    return parts;
 }
 
 // ───────────── elevons (D2.7): the TE control band, shared by shells and bodies ─────────────
@@ -330,14 +358,49 @@ export function servoArmPivotY(m, ax){
     return m.WING.gull(ax) + floorHalf(m, ax, SERVO_TRAY.tS) + SERVO_TRAY.wall + W + 1.5;
 }
 // The flap pushrod horn, stated ONCE for the printed part (portFlaps) and the D2.4
-// sweep: a HORN_08 plate standing 0.7–2.9 mm inside the flap's aft-lip skin, at 20 %
-// of the flap chord aft of the forward lip; the pushrod hole is mid-plate.
+// sweep: a HORN_08 plate standing 0.7–2.9 mm inside the flap's surface AT THE HOLE'S
+// OWN CHORD STATION (the flap skin there is the wing skin — not the hinge-height
+// skin), hole at 20 % of the flap chord aft of the forward lip.
 export function flapHornPoint(m, axH, sgn){
     const { WING } = m;
     const tA = WING.tSlot[0], tB = WING.tSlot[1];
-    const yFlap = WING.gull(axH) + sgn*WING.skinOff(axH, tB);
-    const zHorn = WING.zLE(axH) - WING.chord(axH)*(tA + (tB - tA)*0.20);
+    const tHole = tA + (tB - tA)*0.20;
+    const yFlap = WING.gull(axH) + sgn*WING.skinOff(axH, tHole);
+    const zHorn = WING.zLE(axH) - WING.chord(axH)*tHole;
     return { yFlap, zHorn, yHole: yFlap - sgn*1.8 };
+}
+
+// ───────────── flap linkage (D2.4 PASS 2): the floor bellcrank ─────────────
+// PASS 1's direct pushrod failed its own sweep: the horn hole (at the LE) and the
+// servo arm (at 30 % chord) sit ~49 mm apart fore-aft, so the ~0.9 mm horn dip
+// reached the arm through a 10° pushrod — 2.1° of arm for full flap travel, which
+// servo slop eats. PASS 2 inserts a printed BELLCRANK on a floor post at the flap
+// station: its short output arm takes the horn dip through a near-vertical pushrod
+// (coupling ~1) and its longer input arm presents that motion to the servo as a
+// fore-aft stroke. The servo arm installs armOff off its pushrod line at closed so
+// the sweep stays symmetric inside the registry travel. These numbers are the
+// single statement the print (servoBays) and the D2.4 sweep both read.
+export const BELLCRANK = { bOut: 3, aIn: 7, postH: 5, outTilt: 0, angIn: 20, armOff: 60, armLen: 6 };
+export function bellcrankLayout(m, ax){
+    const { WING } = m;
+    const S2 = m.P.span/2;
+    const b = BELLCRANK.bOut, a = BELLCRANK.aIn;
+    const horn = flapHornPoint(m, ax, 1);                // upper-surface horn; the lower linkage is this mirrored
+    const yP = WING.gull(ax) + BELLCRANK.postH, zP = horn.zHorn;
+    const tilt = BELLCRANK.outTilt*Math.PI/180;
+    const dOut0 = { y: Math.cos(tilt), z: -Math.sin(tilt) };
+    const T0 = { y: yP + b*dOut0.y, z: zP + b*dOut0.z }; // output tip, pushrod to the horn hole
+    const Lp2 = Math.hypot(horn.yHole - T0.y, horn.zHorn - T0.z);
+    const angIn = BELLCRANK.angIn*Math.PI/180;
+    const dIn0 = { y: Math.sin(angIn), z: -Math.cos(angIn) };
+    const dIn1 = { y: -dIn0.z, z: dIn0.y };
+    const I0 = { y: yP + a*dIn0.y, z: zP + a*dIn0.z };   // input tip, pushrod to the servo arm
+    const zS = WING.zLE(ax) - WING.chord(ax)*SERVO_TRAY.tS;
+    const yS = servoArmPivotY(m, ax);
+    const Lp1 = Math.hypot(I0.y - yS, I0.z - zS);
+    const pushAng = Math.atan2(I0.y - yS, I0.z - zS);
+    return { horn, yP, zP, T0, I0, dOut0, dIn0, dIn1, yS, zS,
+             Lp1, Lp2, pushAng, th0: pushAng + BELLCRANK.armOff*Math.PI/180 };
 }
 // The one hinge line the moving elevon and the shell's fixed knuckles share: the UPPER
 // shell's band mid-height at the rim row. Both halves call this, so the pin can thread.
@@ -425,8 +488,48 @@ function elevons(m){
             out.push(hingeKnuckle(sSign*S*ax, elevonHingeY(m, ax),
                                   WING.zLE(ax) - WING.chord(ax)*tRim, 3, 'PIN_10'));
         }
+        // D2.7: the pushrod horn — an 8 mm lever plate standing down off the elevon's
+        // fore-face UNDERSIDE (its bottom edge at the hinge), so the servo arm aft of
+        // the rim drives the surface through a short aft-sloping pushrod. HORN_08 stock.
+        {
+            const axH = e0 + clAx + (e1 - clAx - (e0 + clAx))*0.5;
+            const horn = stock('HORN_08');
+            const hw = ((horn && horn.plateMm) || 0.8)/2;
+            const yH = elevonHingeY(m, axH);
+            const yLo = yH - WING.skinOff(axH, tRim) - 0.7 - 8;   // plate tip 8 mm below the lower skin
+            const zH = WING.zLE(axH) - WING.chord(axH)*tRim;
+            out.push(box(sSign*S*axH - hw, sSign*S*axH + hw,
+                         Math.min(yH - 0.7, yLo), Math.max(yH - 0.7, yLo),
+                         zH - 2, zH + 2));
+        }
     }
     return out;
+}
+// The elevon servos (D2.7): one HK-5330 per elevon in a tray bridging the open bay at
+// mid-span, hanging off the shell's fore rim — the arm reaches AFT to the elevon horn.
+export function elevonServos(m){
+    const { P, WING } = m;
+    const S2 = P.span/2;
+    const sv = actuator('SV_HK5330');
+    const L = sv ? sv.dimsMm[0] : 23, W2 = sv ? sv.dimsMm[1] : 12.4;
+    const { e0, e1 } = elevonBand();
+    const clAx = 0.4/S2, tRim = elevonRimT(WING);
+    const solids = [];
+    for (const sSign of [1, -1]){
+        const axS = (e0 + clAx + e1 - clAx)/2;               // bay mid-span
+        const yH = elevonHingeY(m, axS);
+        const zH = WING.zLE(axS) - WING.chord(axS)*tRim;
+        const x = sSign*S2*axS;
+        const yTop = yH - 0.4;                               // tray hangs under the upper skin
+        const yBot = yTop - W2 - 2;
+        solids.push(box(x - L/2 - 1.5, x + L/2 + 1.5, yBot, yTop, zH - 4, zH + L + 6));
+        solids.push(box(x - L/2 - 1.5, x - L/2, yBot, yTop, zH - 4, zH + L + 6));
+        solids.push(box(x + L/2, x + L/2 + 1.5, yBot, yTop, zH - 4, zH + L + 6));
+        // arm: 6 mm, aft from the spline at neutral, hole drilled for ROD_06
+        const arm = box(x - 1.5, x + 1.5, yBot + W2 - 1, yBot + W2 + 0.5, zH + 4, zH + 10);
+        solids.push(arm);
+    }
+    return solids;
 }
 
 // ───────────── servo bays (D2.3): the flap actuators, mounted where they act ─────────────
@@ -472,10 +575,27 @@ function servoBays(m){
                 transXY(boss, x, yBase, zS + s*mnt/2);
                 tray.push(boss);
             }
-            // the servo arm: 6 mm reach forward from the spline toward the flap horn — kept
-            // SHORT so the arm swings ~11° for full flap travel (the D2.4 sweep; a longer
-            // arm leaves servo resolution fighting a 7° control range)
-            tray.push(box(x - 1.5, x + 1.5, yBase + wall + W, yBase + wall + W + 3, zS + 1, zS + 7));
+            // THE LINKAGE (D2.4 PASS 2): bellcrank plate + pivot lugs + servo arm, all
+            // from bellcrankLayout so the printed part IS the swept mechanism. The arm
+            // installs armOff off its pushrod line at closed (a spline-angle choice the
+            // sweep already accounted for); bores drilled at assembly.
+            {
+                const L2 = bellcrankLayout(m, ax);
+                // bellcrank plate: the two arms as walls in the (y, z) plane, 2 mm thick
+                // spanwise, meeting at the pivot
+                const wP = pt => ({ x: pt.y, z: pt.z, yT: x + 1, yB: x - 1 });
+                tray.push(sampleWallSolid([wP({ y: L2.yP, z: L2.zP }), wP(L2.T0)], 2));
+                tray.push(sampleWallSolid([wP({ y: L2.yP, z: L2.zP }), wP(L2.I0)], 2));
+                // two pivot lugs straddling the plate, drilled for the PIN_10 pin
+                for (const dx of [1.4, -1.4])
+                    tray.push(box(x + dx - 1, x + dx + 1, L2.yP - 4, L2.yP + 1, L2.zP - 1.5, L2.zP + 1.5));
+                // servo arm: 6 mm from the spline at th0, tip hole drilled for ROD_06
+                const arm = box(x - 1.5, x + 1.5, L2.yS, L2.yS + 1.5, L2.zS + 1, L2.zS + 1 + BELLCRANK.armLen);
+                transXY(arm, -x, -L2.yS, -L2.zS);
+                rotX(arm, -L2.th0);
+                transXY(arm, x, L2.yS, L2.zS);
+                tray.push(arm);
+            }
             for (const s of tray) solids.push(st.sgn < 0 ? mirrorAboutCamber(s, m) : s);
         }
     }
@@ -1228,6 +1348,35 @@ export { mkModel, ductRunHealth };
 // spec-driven wrappers for the viewport, so screen and printer share one builder
 export function buildBodyPod(spec){ return bodyPod(mkModel(spec)); }
 export function buildSled(spec){ return sled(mkModel(spec)); }
+// The elevons AS DEFLECTED: the print part is neutral, the visual rotates the body and
+// its horn about the hinge line by elevonDef (positive = TE down). The knuckles stay on
+// the hinge — they belong to the pin, not the surface.
+export function buildElevons(spec){
+    const m = mkModel(spec);
+    const def = (m.P.elevonDef || 0)*Math.PI/180;
+    const solids = elevons(m);
+    if (Math.abs(def) > 1e-6){
+        const { WING } = m;
+        const S2 = m.P.span/2;
+        const { e0, e1 } = elevonBand();
+        const clAx = 0.4/S2, tRim = elevonRimT(WING);
+        const axS = (e0 + clAx + e1 - clAx)/2;
+        const yH = elevonHingeY(m, axS);
+        const zH = WING.zLE(axS) - WING.chord(axS)*tRim;
+        for (const sSign of [1, -1]){
+            const base = sSign > 0 ? 0 : 5;              // per side: body, 3 knuckles, horn
+            for (const idx of [base, base + 4]){
+                const s = solids[idx];
+                for (let i = 0; i < s.V.length; i += 3){
+                    const y = s.V[i + 1] - yH, z = s.V[i + 2] - zH;
+                    s.V[i + 1] = yH + y*Math.cos(-def) - z*Math.sin(-def);
+                    s.V[i + 2] = zH + y*Math.sin(-def) + z*Math.cos(-def);
+                }
+            }
+        }
+    }
+    return solids;
+}
 export function buildAirframeParts(spec){
     const m = mkModel(spec);
     return [
@@ -1242,6 +1391,7 @@ export function buildAirframeParts(spec){
         { name: 'mouth-walls',  solids: mouthWalls(m) },
         { name: 'port-flaps',   solids: portFlaps(m) },
         { name: 'elevons',      solids: elevons(m) },
+        { name: 'elevon-servos', solids: elevonServos(m) },
         { name: 'servo-bays',   solids: servoBays(m) },
         { name: 'body-pod',     solids: bodyPod(m) },
         { name: 'sled',         solids: sled(m) },
