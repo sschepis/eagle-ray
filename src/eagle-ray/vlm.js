@@ -287,7 +287,7 @@ export function wingPolar(spec, opts = {}){
 // STATIC-MARGIN GATE uses the classical tailless-wing aerodynamic centre:
 // xNP = 25 % MAC — standard for flying wings without a tail surface.
 export function neutralPoint(spec){
-    return 0.25*wingMAC(spec);
+    return +(0.25*wingMAC(spec)).toFixed(1);
 }
 
 /**

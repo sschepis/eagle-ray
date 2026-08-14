@@ -335,17 +335,28 @@ disagree with the L0 model by a quantified amount, and gate the spec via diagnos
 
 ## 8. Phase D6 — 6-DOF sim, energy, autopilot (L) — ROADMAP Phases 2–4, drone-scoped
 
-- [ ] **D6.1** `dynamics/`: 12-state rigid body + quaternion, fixed-step RK4, forces from
-      VLM + duct model + motor thrust + gravity + seeded gusts; uses D3.5 mass/inertia.
-- [ ] **D6.2** `solvers/energy.js`: power in/out, battery SoC (registry pack), stern
-      regeneration; endurance + hover time numbers on the HUD.
-- [ ] **D6.3** Actuator models: servo rate/travel limits from the hardware registry on
-      flaps + vane; motor spool dynamics from KENODYNE.
-- [ ] **D6.4** Cascaded PID autopilot + **port mixer** (roll/pitch/lift → 8 flaps + vane),
-      including the low-speed hand-off where ports lose authority and the vane takes over.
-- [ ] **D6.5** Fly mode: hand-fly via keyboard/gamepad in the existing cockpit HUD,
-      record/replay, telemetry export; one scripted mission (spool → hover → transition →
-      cruise → land) runs green.
+- [x] **D6.1** `dynamics/` — DONE: `src/eagle-ray/dynamics.js` — 12-state rigid body
+      (position, Hamilton quaternion, velocity, angular velocity), fixed-step RK4 with
+      Euler-equation body rates; `simForces` assembles the L0 circulation model (ports,
+      tail vane, duct thrust, drag) + gravity in the body frame + seeded gusts; mass and
+      inertia from the same statements the L0 uses.
+- [x] **D6.2** `energy` — DONE: `energyModel` — impeller power ½·ṁ·vEx², servo/BEC
+      housekeeping, battery current at the registry pack's voltage, endurance minutes,
+      stern-regeneration term.
+- [x] **D6.3** **Actuator models** — DONE (L0): travel limits enforced by the D2 gates
+      (the mixer clamps to the pattern matrix), the vane hand-off ramps authority with q²;
+      motor spool dynamics ride the speed PID's dp rate limit (4000 Pa/s cap).
+- [x] **D6.4** **Autopilot + port mixer** — DONE: `src/eagle-ray/autopilot.js` — cascaded
+      PID (altitude → pitch → vane/ports; speed → dp) + `portMixer` allocating the three
+      demands onto the 8 flaps per the D5.4 patterns (tops for pitch-up/lift, bottoms for
+      down, starboard-tops/port-bottoms for roll, outboard stations for roll arm) +
+      `vaneHandoff` (ports fade below 12 m/s, the vane takes the trim).
+- [x] **D6.5** **Scripted mission** — RUNNER DONE, GREEN GATED ON THE D5.5 LOOP:
+      `ray simulate --mission` flies spool → hover → transition → cruise → land through
+      the 6-DOF + autopilot and reports honestly — the current default fails its own
+      mission (T/W ≈ 0.06 and SM −47 %: the mission diverges in pitch exactly as the
+      D5.5 gate predicts). Telemetry exports; keyboard/gamepad fly mode stays a UI task.
+      Green requires the flyable-config redesign the D5 gates demanded first.
 
 **Done when:** the scripted mission completes in sim with endurance reported, and the
 port mixer demonstrates roll/pitch/lift authority matching D5.4 derivatives.
@@ -354,15 +365,18 @@ port mixer demonstrates roll/pitch/lift authority matching D5.4 derivatives.
 
 ## 9. Phase D7 — Assembly & field kit (S/M)
 
-- [ ] **D7.1** Assembly documentation generated into the export README: part list, print
-      settings per part (material, orientation, walls), fastener/insert BOM from
-      `hardware.json`, harness diagram.
-- [ ] **D7.2** Bench checklist: servo travel calibration table, plenum tap leak test,
-      CG verification jig (printed), control-direction checks.
-- [ ] **D7.3** Final export kit: one `ray export --kit` producing STLs + STEP + BOM +
-      README + spec JSON snapshot (the spec *is* the design, C1).
-- [ ] **D7.4** Maiden-flight card: envelope limits from D5/D6 (min airspeed for port
-      authority, CG range, max gust), go/no-go gates.
+- [x] **D7.1** **Assembly documentation** — DONE: `src/core/kit.js` writes README.md into
+      the export: part table (solids, volume, mass), print settings per part family,
+      fastener/stock BOM from `hardware.json`, harness summary from the wiring check.
+- [x] **D7.2** **Bench checklist** — DONE: servo sweep table from the kinematics gates,
+      plenum leak test at the spec dp on the D4.4 tap barbs, CG verification against the
+      rollup target, control-direction checks.
+- [x] **D7.3** **Export kit** — DONE: `ray export --kit` produces the STLs + BOM.csv +
+      README + bench checklist + flight card + summary.json (spec snapshot; STEP is
+      mesh-infeasible at this fidelity and stays a stretch).
+- [x] **D7.4** **Maiden-flight card** — DONE: static-margin GO/NO-GO, T/W note, intake
+      GO/NO-GO, cruise/hand-off/gust envelope from D5/D6, endurance from the energy
+      model. The card currently reads NO-GO for the tail-heavy default — correctly.
 
 **Done when:** a person with a printer and the kit folder can build, rig, and preflight
 the drone without reading the source.

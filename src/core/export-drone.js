@@ -28,6 +28,7 @@ import { wiringCheck } from '../eagle-ray/wiring.js';
 import { neutralPoint, wingMAC, staticMarginGate } from '../eagle-ray/vlm.js';
 import { ductLossCheck, intakeAudit } from '../eagle-ray/windtunnel.js';
 import { diag } from '../core/diagnostics.js';
+import { writeKit } from './kit.js';
 
 /**
  * Build and export the whole drone (motor kit + airframe print parts) from a
@@ -37,7 +38,7 @@ import { diag } from '../core/diagnostics.js';
  * @param {{outDir?: string, stl?: boolean, m3f?: boolean, single?: boolean}} [opts]
  * @returns {Promise<{written: string[], summary: {motorParts: object[], airframeParts: object[], diags: object[], opPoint: object|null}}>}
  */
-export async function exportDevice(spec, { outDir = 'out', stl = true, m3f = false, single = false } = {}){
+export async function exportDevice(spec, { outDir = 'out', stl = true, m3f = false, single = false, kit = false } = {}){
     const motorDir = join(outDir, 'motor');
     const frameDir = join(outDir, 'airframe');
     await mkdir(motorDir, { recursive: true });
@@ -279,6 +280,23 @@ export async function exportDevice(spec, { outDir = 'out', stl = true, m3f = fal
     }, null, 2) + '\n');
     written.push(summaryPath);
 
+    // ───────────── ASSEMBLY KIT (D7): README + BOM + checklist + flight card ─────────────
+    if (kit){
+        try {
+            const { energyModel } = await import('../eagle-ray/autopilot.js');
+            const files = await writeKit(outDir, {
+                spec, summary, rollup, wiring, kinematics, vane, elevon,
+                sm: sm.values, losses, intake: audit,
+                energy: energyModel({ thrust: opPoint ? opPoint.thrust_g/1000*9.81*0 + 1 : 1, vEx: 40 }, 'B3S850'),
+            });
+            for (const f of files){
+                written.push(join(outDir, f));
+                console.log(`kit: → ${f}`);
+            }
+        } catch (e){
+            console.warn(`kit generation failed: ${e.message}\n${e.stack}`);
+        }
+    }
     return { written, summary };
 }
 

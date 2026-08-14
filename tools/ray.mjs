@@ -355,13 +355,14 @@ async function cmdPreset(aPath, bPath) {
 }
 
 function parseExportArgs(argv) {
-  const opts = { stl: false, m3f: false, out: 'out/', single: false };
+  const opts = { stl: false, m3f: false, out: 'out/', single: false, kit: false };
   const positional = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--stl') opts.stl = true;
     else if (a === '--3mf') opts.m3f = true;
     else if (a === '--single') opts.single = true;
+    else if (a === '--kit') opts.kit = true;
     else if (a === '--out') opts.out = argv[++i];
     else if (a.startsWith('-')) continue;
     else positional.push(a);
@@ -482,7 +483,7 @@ async function cmdExport(args) {
     if (drone && typeof drone.exportDevice === 'function') {
       let res;
       try {
-        res = await drone.exportDevice(spec, { outDir, stl: opts.stl, m3f: opts.m3f, single: opts.single });
+        res = await drone.exportDevice(spec, { outDir, stl: opts.stl, m3f: opts.m3f, single: opts.single, kit: opts.kit });
       } catch (e) {
         console.log(`export: exportDevice failed: ${e.message}`);
         process.exitCode = 1;
@@ -527,6 +528,30 @@ async function cmdExport(args) {
 }
 
 async function cmdSimulate(args) {
+  // D6.5: --mission runs the scripted mission (spool → hover → transition →
+  // cruise → land) through the 6-DOF sim + cascaded autopilot
+  if (args.includes('--mission')){
+    const specPath = args.find((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1] === '--out'));
+    const spec = await readValidSpec('simulate', specPath);
+    if (!spec) return;
+    try {
+      const { runMission } = await import('../src/eagle-ray/mission.js');
+      const res = runMission(spec);
+      const outPath = path.resolve(optsOut(args) || 'out/');
+      await mkdir(outPath, { recursive: true });
+      const f = path.join(outPath, 'mission-telemetry.json');
+      await writeFile(f, JSON.stringify(res.telemetry, null, 2) + '\n');
+      console.log(`mission: ${res.ok ? 'GREEN' : 'RED'} · vMax ${res.telemetry.vMax} m/s · alt ${res.telemetry.altMin}..${res.telemetry.altMax} m → ${f}`);
+      for (const d of res.diagnostics)
+        console.log(`  [${d.severity}] ${d.code}: ${d.hint}`);
+      if (!res.ok) process.exitCode = 1;
+      return;
+    } catch (e){
+      console.log(`simulate --mission failed: ${e.message}`);
+      process.exitCode = 1;
+      return;
+    }
+  }
   // D5.4: --sweep runs the port-authority matrix (patterns × airspeed, L0 solver)
   if (args.includes('--sweep')){
     const specPath = args.find((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1] === '--out'));
