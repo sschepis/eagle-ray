@@ -55,6 +55,7 @@ const BIND = [['p-dp','dp',0], ['p-v','vAir',0], ['p-bal','balance',2], ['p-cc',
               ['p-cg','cgBelow',0], ['p-n','n',0], ['p-occ','portOpen',0], ['p-bl','motorLen',0], ['p-re','motorPos',0],
               ['p-dr','motorDrop',0],
               ['p-pdr','podDrop',0], ['p-pr','podR',0], ['p-pw','podWall',1],
+              ['p-pmt','podMidT',2], ['p-pnf','podNoseF',2], ['p-ptr','podTailR',2], ['p-pk','podKeel',0],
               ['p-tl','tailLen',0], ['p-tw','tailW',0], ['p-td','tailDef',0], ['p-ta','tailAz',0],
               ['p-ed','elevonDef',0], ['p-ct','camTilt',0]];
 function syncOne(id, key, dec){

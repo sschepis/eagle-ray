@@ -242,7 +242,11 @@ servo bays print, and the kinematic sweep passes at parameter extremes.
       opaque orange so it reads through the ghost wing). The sled's nose hinge and
       forward spine FOLLOW the pod belly, so reshaping the pod re-rigs the sled
       automatically. This is the central compartment D3/D4 fill: battery/ESC/avionics
-      bays next.
+      bays next. FUSELAGE SHAPING SET (2026-08-13): the meridian is now fully parametric —
+      `podMidT` (max-section station, 0.2–0.6), `podNoseF` (nose fullness, 0.5–1.5),
+      `podTailR` (tail-end fineness, 0.5–1.0) and `podKeel` (ventral keel blade, 0–8 mm,
+      printed as a 2 mm fin running the whole hull across the nose-cap joint) — all
+      scaling with podR, so every slider stays honest at any radius.
 
 - [x] **D3.1** **One-device merge** — DONE: the barrel derives from the shared
       device's selected motor (`ENG.r = motorD/2 + 3`, A2212 default — the 58 mm

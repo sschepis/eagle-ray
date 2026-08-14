@@ -12,6 +12,9 @@ const P = {
     motorPos: 90,                                       // + moves the whole motor AFT of the root TE
     motorDrop: 31,                                      // engine axis BELOW the root centreline — belly pod
     podDrop: 6, podR: 24, podWall: 2,                   // the central teardrop pod: depth below camber,
+    podMidT: 0.42, podNoseF: 1, podTailR: 0.75, podKeel: 0,  // max radius, wall — plus the fuselage
+                                                             // shaping set: max-section station, nose
+                                                             // fullness, tail fineness, keel blade
     motorD: 28,                                         // D3.1: the shared device's motor can diameter (A2212)
                                                         // max radius, wall thickness (sled hinges on it)
     tailLen: 110, tailW: 22, tailDef: 8, tailAz: 0,

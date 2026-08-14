@@ -1382,12 +1382,28 @@ function bodyPodProfile(m){
     const zT = m.DUCT.zTap() + m.DUCT.half() + 62;       // tail, 4 mm clear of the nacelle face
     const L = zN - zT;
     const rMax = m.P.podR, wall = m.P.podWall, axisY = -m.P.podDrop;
-    // teardrop meridian: blunt nose, max section ~35 % back, straight-ish taper to the
-    // tail. Every radius except the nose tip SCALES WITH rMax — fixed millimetre values
-    // here broke the "Max radius" slider below 21.5 mm (the profile bulged past rMax at
-    // 28 % length, and sledPivot followed the phantom belly).
-    const pts = [[0.6, zN], [rMax*0.375, zN - L*0.06], [rMax*0.667, zN - L*0.16], [rMax*0.896, zN - L*0.28],
-                 [rMax, zN - L*0.42], [rMax*0.96, zN - L*0.62], [rMax*0.85, zN - L*0.82], [rMax*0.75, zT]];
+    // PARAMETRIC TEARDROP MERIDIAN — the fuselage-shaping controls:
+    //   podMidT   where the max section sits along the length (0.2–0.6)
+    //   podNoseF  nose fullness — 1 ≈ the classic blunt nose, higher = fuller,
+    //             lower = sharper (drives the fore power law's exponent)
+    //   podTailR  tail-end radius as a fraction of rMax — the aft taper's fineness
+    // Every radius scales with rMax (the same honesty rule as before).
+    const mid = Math.min(0.9, Math.max(0.1, m.P.podMidT ?? 0.42));
+    const noseExp = 0.5/(m.P.podNoseF ?? 1);
+    const tailR = Math.min(0.98, Math.max(0.2, m.P.podTailR ?? 0.75));
+    const NPT = 16;
+    const pts = [];
+    for (let i = 0; i <= NPT; i++){
+        const t = i/NPT;                                 // 0 nose → 1 tail
+        let r;
+        if (t <= mid)
+            r = 0.6 + (rMax - 0.6)*Math.pow(t/mid, noseExp);
+        else {
+            const s = (t - mid)/(1 - mid);
+            r = rMax*(tailR + (1 - tailR)*Math.pow(1 - s, 1.4));
+        }
+        pts.push([r, zN - L*t]);
+    }
     return { pts, zN, zT, rMax, wall, axisY };
 }
 function podRadiusAt(pr, z){
@@ -1437,6 +1453,22 @@ function bodyPod(m){
         solids.push(box(Math.min(x0, x1), Math.max(x0, x1),
                         py - 4.5, py + 6, pz - 5, pz + 5));
     }
+    // the KEEL BLADE (podKeel > 0): a 2 mm ventral fin following the belly meridian —
+    // gives the hull a flat-bottomed waterline look and a hand-launch grip. One closed
+    // U-path wall: down the belly curve, back along the fin-tip curve.
+    const keel = m.P.podKeel || 0;
+    if (keel > 0.5){
+        const zs = [];
+        for (let i = 0; i <= 16; i++)
+            zs.push(pr.zN - 4 - (pr.zN - pr.zT + 6)*i/16);
+        const path = [];
+        for (const z of zs)
+            path.push({ x: pr.axisY - podRadiusAt(pr, z), z, yT: 1, yB: -1 });
+        for (let i = zs.length - 1; i >= 0; i--)
+            path.push({ x: pr.axisY - podRadiusAt(pr, zs[i]) - keel, z: zs[i], yT: 1, yB: -1 });
+        path.push({ ...path[0], yT: 1, yB: -1 });
+        solids.push(sampleWallSolid(path, 2));
+    }
     return solids;
 }
 // D1.6: the removable nose cap — the hatch. Its inner lip mates INSIDE the body's
@@ -1459,6 +1491,20 @@ function podNose(m){
     // the mating lip (inside the body's) + two M3 bosses on the underside joint
     solids.push(revolveZ([[rSplit - pr.wall, zSplit], [rSplit, zSplit],
                           [rSplit, zSplit - 4], [rSplit - pr.wall, zSplit - 4]], 48));
+    // the keel blade continues across the cap so the fin runs the whole hull
+    const keel = m.P.podKeel || 0;
+    if (keel > 0.5){
+        const zs = [];
+        for (let i = 0; i <= 8; i++)
+            zs.push(pr.zN - 3 - (pr.zN - zSplit + 3)*i/8);
+        const path = [];
+        for (const z of zs)
+            path.push({ x: pr.axisY - podRadiusAt(pr, z), z, yT: 1, yB: -1 });
+        for (let i = zs.length - 1; i >= 0; i--)
+            path.push({ x: pr.axisY - podRadiusAt(pr, zs[i]) - keel, z: zs[i], yT: 1, yB: -1 });
+        path.push({ ...path[0], yT: 1, yB: -1 });
+        solids.push(sampleWallSolid(path, 2));
+    }
     for (const sx of [1, -1]){
         const boss = revolveZ([[0, 0], [2.4, 0], [2.4, 3.5], [0, 3.5]], 12);
         rotX(boss, Math.PI/2);
