@@ -250,6 +250,70 @@ export const hardwareData = {
       "wireMm": 0.4,
       "desc": "sled bistable torsion spring — biases the landing pose; the launch lock releases by servo or altitude reflex"
     }
+  },
+  "batteries": {
+    "B2S450": {
+      "name": "2S 450 mAh 75C",
+      "cells": 2,
+      "dimsMm": [30, 17, 16],
+      "massG": 28,
+      "cRating": 75,
+      "connector": "XT30",
+      "desc": "compact 2S — light builds"
+    },
+    "B3S850": {
+      "name": "3S 850 mAh 75C",
+      "cells": 3,
+      "dimsMm": [58, 31, 17],
+      "massG": 73,
+      "cRating": 75,
+      "connector": "XT30",
+      "desc": "default pack — balance of energy and mass"
+    },
+    "B3S1300": {
+      "name": "3S 1300 mAh 75C",
+      "cells": 3,
+      "dimsMm": [72, 35, 18],
+      "massG": 110,
+      "cRating": 75,
+      "connector": "XT60",
+      "desc": "long endurance — heavier"
+    },
+    "B4S650": {
+      "name": "4S 650 mAh 75C",
+      "cells": 4,
+      "dimsMm": [55, 32, 21],
+      "massG": 72,
+      "cRating": 75,
+      "connector": "XT30",
+      "desc": "high voltage — hotter motor pulls"
+    }
+  },
+  "escs": {
+    "ESC10": {
+      "name": "10 A BLHeli",
+      "currentA": 10,
+      "becA": 1,
+      "dimsMm": [14, 9, 3],
+      "massG": 4,
+      "desc": "micro builds"
+    },
+    "ESC20": {
+      "name": "20 A BLHeli_S",
+      "currentA": 20,
+      "becA": 2,
+      "dimsMm": [24, 14, 5],
+      "massG": 8,
+      "desc": "matches the A2212 default motor"
+    },
+    "ESC30": {
+      "name": "30 A BLHeli_S",
+      "currentA": 30,
+      "becA": 2,
+      "dimsMm": [30, 17, 6],
+      "massG": 13,
+      "desc": "headroom for 4S pulls"
+    }
   }
 }
 ;

@@ -77,6 +77,22 @@ export function stock(id) {
   return Object.prototype.hasOwnProperty.call(HARDWARE_STOCK, id) ? HARDWARE_STOCK[id] : null;
 }
 
+/** Battery registry (D3.2): id → lipo pack (dims, mass, C-rating, connector). */
+export const BATTERIES = hardwareData.batteries;
+
+/** @param {string} id @returns {object|null} battery entry or null if unknown */
+export function battery(id) {
+  return Object.prototype.hasOwnProperty.call(BATTERIES, id) ? BATTERIES[id] : null;
+}
+
+/** ESC registry (D3.2): id → BLHeli module (dims, mass, current, BEC). */
+export const ESCS = hardwareData.escs;
+
+/** @param {string} id @returns {object|null} esc entry or null if unknown */
+export function esc(id) {
+  return Object.prototype.hasOwnProperty.call(ESCS, id) ? ESCS[id] : null;
+}
+
 /** Printer registry: id → bed size and slicing limits. */
 export const PRINTERS = printersData.printers;
 

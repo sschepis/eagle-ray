@@ -2,44 +2,44 @@
   "N": 2,
   "stCount": 4,
   "q": 198.45,
-  "clBase": 0.05022,
+  "clBase": 0.046931,
   "dpPl": 878,
   "vJet": 37.8612,
   "vEx": 53.5438,
-  "thrust": 2.7058,
-  "Ft": 0.164,
-  "zCG": 12,
-  "MpT": 0.031668,
-  "alphaPT": 74.2808,
-  "cmuRef": 0.492759,
+  "thrust": 0.9298,
+  "Ft": 0.0961,
+  "zCG": -4,
+  "MpT": 0.017026,
+  "alphaPT": 39.9359,
+  "cmuRef": 0.487697,
   "ducts": [
     {
       "duct": "U0",
-      "lengthMm": 96.4,
-      "areaMinMm2": 227,
-      "areaPortMm2": 227,
-      "barrelClearMm": 0.92
+      "lengthMm": 99.5,
+      "areaMinMm2": 148.4,
+      "areaPortMm2": 148.4,
+      "barrelClearMm": 2.52
     },
     {
       "duct": "L0",
-      "lengthMm": 121.9,
-      "areaMinMm2": 227,
-      "areaPortMm2": 227,
-      "barrelClearMm": 0.42
+      "lengthMm": 119.9,
+      "areaMinMm2": 148.4,
+      "areaPortMm2": 148.4,
+      "barrelClearMm": 1.82
     },
     {
       "duct": "U1",
-      "lengthMm": 118.3,
-      "areaMinMm2": 189.4,
-      "areaPortMm2": 227,
-      "barrelClearMm": 12.6
+      "lengthMm": 123.1,
+      "areaMinMm2": 148.4,
+      "areaPortMm2": 148.4,
+      "barrelClearMm": 13.17
     },
     {
       "duct": "L1",
-      "lengthMm": 118.7,
-      "areaMinMm2": 189.4,
-      "areaPortMm2": 227,
-      "barrelClearMm": 12.3
+      "lengthMm": 123.3,
+      "areaMinMm2": 148.4,
+      "areaPortMm2": 148.4,
+      "barrelClearMm": 12.88
     }
   ]
 }

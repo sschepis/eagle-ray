@@ -16,6 +16,7 @@ import { mountDiags, setDiags } from '../ui/diags.js';
 import { mountExportPanel } from '../ui/export-panel.js';
 import { mountViewportTools } from '../ui/viewport-tools.js';
 import { buildAirframeParts } from './solids.js';
+import { massCgFast } from './mass.js';
 
 let lastDiags = [];
 let inputLock = false;
@@ -25,6 +26,15 @@ function render(){
     lastDiags = S.diags || [];
     setDiags(lastDiags);
     report(S); rose(S); build3D(S);
+    // D3.5 live rollup: all-up mass, solved CG and battery position (L0 parametric —
+    // the export's union-based rollup is the exact one)
+    try {
+        const rc = massCgFast(P, WING, DUCT);
+        const mEl = document.getElementById('v-mass'), cEl = document.getElementById('v-cgz'), bEl = document.getElementById('v-batz');
+        if (mEl) mEl.textContent = rc.totalMassG;
+        if (cEl) cEl.textContent = rc.cgZ;
+        if (bEl) bEl.textContent = rc.batteryZ;
+    } catch (e) { /* readout must never kill the view */ }
     if (typeof renderBounds === 'function') renderBounds();
     if (typeof saveP === 'function') saveP();
     if (typeof saveRoutes === 'function') saveRoutes();
@@ -786,6 +796,12 @@ document.addEventListener('keydown', e => {
 
 saveHold = true;
 loadP();
+// D3.1: the barrel follows the device's SELECTED MOTOR (kenodyne group) — the pod,
+// collar, nacelle and sled all re-fit off ENG.r, so a motor swap re-rigs the craft.
+{
+    const dev = loadDevice();
+    if (dev && dev.motor && dev.motor.motorD >= 14) P.motorD = dev.motor.motorD;
+}
 saveHold = false;
 // Every control that mirrors P has to be re-read after the load. syncShow() runs at its own definition site,
 // which is BEFORE loadP exists — so without this the checkboxes described the defaults while P held the stored

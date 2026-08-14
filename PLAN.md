@@ -244,21 +244,28 @@ servo bays print, and the kinematic sweep passes at parameter extremes.
       automatically. This is the central compartment D3/D4 fill: battery/ESC/avionics
       bays next.
 
-- [ ] **D3.1** Finish the **one-device merge** (deferred ROADMAP Phase 1 UI work): the
-      belly pod is the *selected* KENODYNE motor build, not a placeholder barrel; motor
-      swap via `motors.json` re-fits the pod, collar, and nacelle.
-- [ ] **D3.2** Extend registries with **battery packs** (1S–4S: cell dims, mass, C-rating,
-      connector) and **ESC modules** (dims, mass, current, BEC).
-- [ ] **D3.3** New component `battery-bay`: tray sized from the registry pack, strap
-      slots, connector cutout, hatch; **position solved from the CG target** (`cgBelow`,
-      `balance`) rather than fixed.
-- [ ] **D3.4** New component `esc-bay` near the pod with a cooling tap: small bleed from
-      one collector duct across the ESC fins (area accounted in D5.2's loss model).
-- [ ] **D3.5** **Mass & CG rollup**: replace the single `massG` slider with a component
-      mass table (printed parts from solid volume × material density; purchased parts from
-      registries; wiring allowance). Emits `mass`, `cg`, full inertia tensor for D6.
-- [ ] **D3.6** CG diagnostic: `MASS.CG_ENVELOPE` — CG within the trim envelope found in
-      D5.5, else `block`.
+- [x] **D3.1** **One-device merge** — DONE: the barrel derives from the shared
+      device's selected motor (`ENG.r = motorD/2 + 3`, A2212 default — the 58 mm
+      placeholder is gone; toy motors < 14 mm can are ignored). The pod, collar,
+      nacelle and sled re-fit off ENG.r, so a motor swap re-rigs the craft; the live
+      app syncs the device motor on load.
+- [x] **D3.2** **Battery + ESC registries** — DONE: 4 packs (2S 450 – 4S 650) and
+      3 BLHeli ESCs in `hardware.json` with `battery()`/`esc()` accessors, re-emitted.
+- [x] **D3.3** **battery-bay** — DONE: tray + rails + strap walls inside the pod,
+      registry-dimensioned; its z is SOLVED from the CG target by the rollup and the
+      export rebuilds the part at the solved position (the printed part IS the solve).
+- [x] **D3.4** **esc-bay** — DONE: floor-plate tray at 42 % chord with a bleed tap
+      stub off the U0 collector run (D5.2 accounts the bleed in the loss model).
+- [x] **D3.5** **Mass & CG rollup** — DONE: printed mass from the WHOLE-CRAFT UNION
+      volume (manifold-3d `compose`, exact centroid) + purchased parts from the
+      registries (motor by can diameter, pack, ESC, 10 HK-5330 + 2 ES9051) + wiring
+      allowance. The live app shows a parametric L0 rollup (mass, solved CG, battery
+      z) on every render; the export carries the exact budget table.
+- [x] **D3.6** **CG gate** — DONE: `MASS.CG_ENVELOPE` blocks when the battery solve
+      hits the pod wall. The default cgBelow (115 mm) sits mid-reachable-band — the
+      rollup also exposed that this craft is genuinely tail-heavy vs a ~25 % MAC
+      neutral point, which is exactly the finding D5.5's static-margin envelope will
+      gate on next.
 
 **Done when:** picking a motor + battery from registries produces a drone whose computed
 CG lands in the envelope, with a mass budget table in the export README.

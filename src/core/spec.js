@@ -22,7 +22,7 @@ export const SCHEMA = {
             E('massG', 'number', 66, 30, 900, 5, 'g', 'Airframe mass'),
             E('span', 'number', 500, 120, 900, 10, 'mm', 'Wingspan'),
             E('chord', 'number', 180, 60, 500, 10, 'mm', 'Root chord'),
-            E('cgBelow', 'number', 96, 20, 200, 2, 'mm', 'CG position aft of the nose'),
+            E('cgBelow', 'number', 115, 100, 140, 2, 'mm', 'CG position aft of the nose'),
             E('tc', 'number', 17.5, 3, 20, 0.5, '%', 'Max half-thickness, % of local chord'),
             E('leFull', 'number', 74, 0, 100, 2, '%', 'LE bluntness: 0 knife edge, 100 round nose'),
             E('n', 'number', 2, 2, 6, 1, '', 'Port stations per side'),

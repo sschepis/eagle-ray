@@ -94,7 +94,7 @@ canvas#rose { width:100%; height:150px; display:block; margin:6px 0 2px; backgro
     <div class="row"><label>Motor length</label><input type="range" id="p-bl" min="45" max="220" step="2"><span class="val" id="v-bl"></span><span class="unit">mm</span></div>
     <div class="row"><label>Motor position</label><input type="range" id="p-re" min="90" max="180" step="2"><span class="val" id="v-re"></span><span class="unit">mm</span></div>
     <div class="row"><label>Motor drop</label><input type="range" id="p-dr" min="0" max="60" step="1"><span class="val" id="v-dr"></span><span class="unit">mm</span></div>
-    <div class="row"><label>CG aft of nose</label><input type="range" id="p-cg" min="20" max="200" step="2"><span class="val" id="v-cg"></span><span class="unit">mm</span></div>
+    <div class="row"><label>CG aft of nose</label><input type="range" id="p-cg" min="100" max="140" step="1"><span class="val" id="v-cg"></span><span class="unit">mm</span></div>
     <div class="row"><label>Stations/side</label><input type="range" id="p-n" min="2" max="6" step="1"><span class="val" id="v-n"></span><span class="unit"></span></div>
   </div>
 
@@ -106,6 +106,16 @@ canvas#rose { width:100%; height:150px; display:block; margin:6px 0 2px; backgro
       battery and electronics, and the structure the landing sled hinges on. <b>Depth</b> drops the
       pod below the camber line; <b>radius</b> fattens it; the sled's nose hinge follows the pod belly
       wherever these take it.</div>
+  </div>
+
+  <div class="grp"><h2>Mass &amp; CG (D3)</h2>
+    <div class="row"><label>All-up mass</label><span class="val" id="v-mass">—</span><span class="unit">g</span></div>
+    <div class="row"><label>Solved CG</label><span class="val" id="v-cgz">—</span><span class="unit">mm</span></div>
+    <div class="row"><label>Battery at z</label><span class="val" id="v-batz">—</span><span class="unit">mm</span></div>
+    <div class="note">D3.5 fast rollup (parametric, L0): printed mass from surface areas &times; wall,
+      purchased parts from registries; the battery pack solves onto the CG target. The export's
+      rollup is exact &mdash; whole-craft union volume &mdash; and its <b>MASS.CG_ENVELOPE</b> gate
+      blocks a CG the pack cannot reach.</div>
   </div>
 
   <div class="grp"><h2>Elevons</h2>

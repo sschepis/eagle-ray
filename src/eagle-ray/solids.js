@@ -65,7 +65,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { revolveZ, box, polyRing, sectorShell, prismZ, fixWinding, transXY, rotZ, mirrorZ } from '../lib/solid.js';
-import { stock, actuator } from '../core/registries.js';
+import { stock, actuator, battery, esc } from '../core/registries.js';
 import { DEF } from './model.js';
 
 // ───────────── Derived-parameter model (local mirror of src/eagle-ray/model.js) ─────────────
@@ -75,9 +75,13 @@ import { DEF } from './model.js';
 // verbatim; keep in sync with model.js.
 function mkModel(spec){
     const ap = (spec && typeof spec === 'object' && spec.airframe) || {};
+    const mp = (spec && typeof spec === 'object' && spec.motor) || {};
     const P = Object.assign({}, DEF, ap);
+    // D3.1: the device's selected motor re-fits the barrel — but a toy motor (< 14 mm
+    // can) does not drive a full manta build; below that the A2212 default stands.
+    if (mp.motorD >= 14) P.motorD = mp.motorD;
     const ENG = {
-        r: 29,                                              // barrel radius, from kenodyne2
+        r: P.motorD/2 + 3,                              // can half-diameter + fairing wall
         len: () => P.motorLen,
         zRef: () => WING.zRootLE() - P.chord*0.42,
         zMouth: () => ENG.zRef() - P.motorPos,
@@ -528,6 +532,53 @@ export function elevonServos(m){
         // arm: 6 mm, aft from the spline at neutral, hole drilled for ROD_06
         const arm = box(x - 1.5, x + 1.5, yBot + W2 - 1, yBot + W2 + 0.5, zH + 4, zH + 10);
         solids.push(arm);
+    }
+    return solids;
+}
+
+// ───────────── battery bay (D3.3) + ESC bay with cooling tap (D3.4) ─────────────
+// The battery tray lives INSIDE the pod — the pack is the one mass the layout can
+// move, so its z comes from the CG solve (spec.airframe.batteryZ; the export
+// solves it with massRollup and rebuilds this part). The ESC sits on the floor
+// plate at 42 % chord with a bleed tap off the U0 collector run: a 2 mm wall
+// stub from the run's underside into the tray, bored at assembly (D5.2 accounts
+// the bleed in the duct loss model).
+function batteryBay(m){
+    const { P } = m;
+    const pack = battery(P.batterySel || 'B3S850');
+    const L = pack ? pack.dimsMm[0] : 58, W = pack ? pack.dimsMm[1] : 31, H = pack ? pack.dimsMm[2] : 17;
+    const pr = bodyPodProfile(m);
+    const zC = P.batteryZ ?? (pr.zN + pr.zT)/2;
+    const yB = pr.axisY - H/2 - 1.5;
+    const t = 1.2, solids = [];
+    solids.push(box(-W/2 - t, W/2 + t, yB - t, yB, zC - L/2 - t, zC + L/2 + t));
+    for (const s of [-1, 1])                                  // side rails
+        solids.push(box(s*W/2, s*(W/2 + t), yB - t, yB + H + t, zC - L/2 - t, zC + L/2 + t));
+    for (const s of [-1, 1])                                  // end walls, strap slots on top
+        solids.push(box(-W/2 - t, W/2 + t, yB + H, yB + H + t, s*L/2, s*(L/2 + t)));
+    return solids;
+}
+function escBay(m){
+    const { P, WING } = m;
+    const e = esc(P.escSel || 'ESC20');
+    const L = e ? e.dimsMm[0] : 24, W = e ? e.dimsMm[1] : 14, H = e ? e.dimsMm[2] : 5;
+    const S2 = P.span/2, ax = 0.26, tE = 0.42;
+    const zE = WING.zLE(ax) - WING.chord(ax)*tE;
+    const yB = WING.gull(ax) + floorHalf(m, ax, tE) - H - 1;
+    const t = 1.2, solids = [];
+    solids.push(box(S2*ax - W/2 - t, S2*ax + W/2 + t, yB - t, yB, zE - L/2 - t, zE + L/2 + t));
+    for (const s of [-1, 1])
+        solids.push(box(s*(W/2), s*(W/2 + t), yB - t, yB + H + t, zE - L/2 - t, zE + L/2 + t));
+    // the cooling tap: from the U0 run's underside (mid-run) down to the tray top
+    const gates = ductGates(m);
+    if (gates.length){
+        const st = tubeStations(gates[0].gA, gates[0].gB, 6)[3];
+        const tapTop = { x: st.c[0], y: st.c[1] - st.h[1]*(st.hh + DUCT_WALL), z: st.c[2] };
+        const tapBot = { x: st.c[0], y: yB + H + 2, z: st.c[2] };
+        solids.push(sampleWallSolid([
+            { x: tapTop.x, z: tapTop.z, yT: tapTop.y, yB: tapTop.y },
+            { x: tapBot.x, z: tapBot.z, yT: tapBot.y, yB: tapBot.y },
+        ], 2));
     }
     return solids;
 }
@@ -1393,7 +1444,9 @@ export function buildAirframeParts(spec){
         { name: 'elevons',      solids: elevons(m) },
         { name: 'elevon-servos', solids: elevonServos(m) },
         { name: 'servo-bays',   solids: servoBays(m) },
-        { name: 'body-pod',     solids: bodyPod(m) },
+        { name: 'body-pod',    solids: bodyPod(m) },
+        { name: 'battery-bay', solids: batteryBay(m) },
+        { name: 'esc-bay',     solids: escBay(m) },
         { name: 'sled',         solids: sled(m) },
     ];
 }

@@ -3,7 +3,7 @@ import { atmosphereAt } from '../core/registries.js';
 
 const P = {
     dp: 1756, balance: 1.35, vAir: 18,
-    massG: 66, span: 500, chord: 180, cgBelow: 96,
+    massG: 66, span: 500, chord: 180,     cgBelow: 115,
     tc: 17.5,                                           // max half-thickness, % of local chord
     leFull: 74,                                         // LE bluntness, 0 = knife edge, 100 = round nose
     n: 2, portOpen: 100, ccGain: 22,
@@ -12,6 +12,7 @@ const P = {
     motorPos: 90,                                       // + moves the whole motor AFT of the root TE
     motorDrop: 31,                                      // engine axis BELOW the root centreline — belly pod
     podDrop: 6, podR: 24, podWall: 2,                   // the central teardrop pod: depth below camber,
+    motorD: 28,                                         // D3.1: the shared device's motor can diameter (A2212)
                                                         // max radius, wall thickness (sled hinges on it)
     tailLen: 110, tailW: 22, tailDef: 8, tailAz: 0,
     elevonDef: 0,                                        // D2.7: TE down positive, ±25°
@@ -43,7 +44,7 @@ const P = {
 // They were sliders until the wing rewrite made them irrelevant to the physics here; leaving them in
 // P would advertise a tunability that no longer exists.
 const ENG = {
-    r: 29,                                              // barrel radius, from kenodyne2
+    get r(){ return P.motorD/2 + 3; },                  // D3.1: the device's motor can + fairing wall
     len: () => P.motorLen,                              // the barrel only — see P.motorLen
     zRef: () => WING.zRootLE() - P.chord*0.42,          // fixed station, so growing the root chord
     zMouth: () => ENG.zRef() - P.motorPos,              // doesn't drag the motor aft with it

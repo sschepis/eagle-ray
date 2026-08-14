@@ -21,6 +21,7 @@ import { buildSTLBuffer } from '../lib/stl.js';
 import { solidVolume } from '../lib/solid.js';
 import { unionSolidsManifold, solidsToJscad, jscadTo3MF } from './convert.js';
 import { buildAirframeParts } from '../eagle-ray/solids.js';
+import { massRollup, cgGate } from '../eagle-ray/mass.js';
 import { wingStructureCheck, ductHealthCheck } from '../eagle-ray/structure.js';
 import { flapKinematicsCheck, vaneActuationCheck, elevonActuationCheck } from '../eagle-ray/kinematics.js';
 
@@ -91,38 +92,66 @@ export async function exportDevice(spec, { outDir = 'out', stl = true, m3f = fal
     // with status NoError; the genus is read off the unioned Manifold.
     const wasm = await getManifoldModule();
     const airframePartsList = buildAirframeParts(spec);
+    // ───────────── WHOLE-CRAFT UNION (D3.5): the printed parts overlap at their
+    // design mates, so per-part volumes double-count — the printed MASS is the
+    // union's, computed here (also reused by the --single assembly below) ─────────────
     const allAirframeSolids = [];
     for (const p of airframePartsList) for (const s of p.solids) allAirframeSolids.push(s);
+    let unionAcc = null;
+    {
+        const ms = allAirframeSolids.map(s => new wasm.Manifold({
+            numProp: 3,
+            vertProperties: Float32Array.from(s.V),
+            triVerts: Uint32Array.from(s.I),
+        }));
+        // batched compose: one boolean pass over the whole set — the chained add()
+        // is quadratic in part count and minutes-slow at ~200 solids
+        unionAcc = wasm.Manifold.compose ? wasm.Manifold.compose(ms) : ms[0];
+        if (!wasm.Manifold.compose) for (let i = 1; i < ms.length; i++) unionAcc = unionAcc.add(ms[i]);
+    }
+    const unionMesh = unionAcc.getMesh();
+    const uPos = unionMesh.vertProperties;
+    let uCx = 0, uCy = 0, uCz = 0;
+    const nvU = uPos.length/unionMesh.numProp;
+    for (let v = 0; v < nvU; v++){
+        uCx += uPos[v*unionMesh.numProp];
+        uCy += uPos[v*unionMesh.numProp + 1];
+        uCz += uPos[v*unionMesh.numProp + 2];
+    }
+    uCx /= nvU; uCy /= nvU; uCz /= nvU;                    // vertex centroid: L0 stand-in
+    // ───────────── MASS & CG ROLLUP (D3.3/D3.5): solve the battery position, then
+    // rebuild the battery-bay at the solved z so the printed part IS the solved one ─────────────
+    const rollup = massRollup(spec, { parts: airframePartsList,
+                                      printedVolumeMm3: unionAcc.volume(),
+                                      printedCg: { x: uCx, y: uCy, z: uCz } });
+    const baySpec = { ...spec, airframe: { ...(spec.airframe || {}), batteryZ: rollup.batteryZ } };
+    const baySolids = buildAirframeParts(baySpec).find(p => p.name === 'battery-bay').solids;
+    airframePartsList.find(p => p.name === 'battery-bay').solids = baySolids;
+    const cg = cgGate(spec, rollup);
+    for (const d of cg.diagnostics)
+        diags.push({ severity: d.severity, source: 'airframe.mass', text: `${d.code}: ${d.hint}` });
+    console.log(`mass: ${rollup.totalMassG} g · CG ${rollup.cg.z} mm (target ${rollup.targetZ}) · ` +
+                `battery at z ${rollup.batteryZ} mm · ${rollup.reachable ? 'in-envelope' : 'CLAMPED'}`);
 
     // ───────────── SINGLE-SOLID ASSEMBLY (optional): the whole craft as one STL ─────────────
-    // Runs BEFORE the per-part audit: the audit's ~200 intermediate Manifolds would
-    // otherwise exhaust the wasm heap first. Every part boolean-unioned — hinge knuckles
-    // fuse into their hosts, the intentional mate overlaps vanish. Fallback: one file
-    // with all parts as separate solids, which still meets the single-file request.
+    // The union already exists from the mass rollup above (computed BEFORE the audit:
+    // the audit's ~200 intermediate Manifolds would otherwise exhaust the wasm heap
+    // first). Fallback: one file with all parts as separate solids, which still meets
+    // the single-file request.
     if (single && allAirframeSolids.length){
         const onePath = join(outDir, 'eagle-ray-single.stl');
         try {
-            let acc = null;
-            for (const s of allAirframeSolids){
-                const m = new wasm.Manifold({
-                    numProp: 3,
-                    vertProperties: Float32Array.from(s.V),
-                    triVerts: Uint32Array.from(s.I),
-                });
-                acc = acc ? acc.add(m) : m;
-            }
-            const mesh = acc.getMesh();
-            const nv = mesh.vertProperties.length / mesh.numProp;
+            const nv = unionMesh.vertProperties.length/unionMesh.numProp;
             const pos = new Float32Array(nv*3);
             for (let v = 0; v < nv; v++){
-                pos[v*3] = mesh.vertProperties[v*mesh.numProp];
-                pos[v*3 + 1] = mesh.vertProperties[v*mesh.numProp + 1];
-                pos[v*3 + 2] = mesh.vertProperties[v*mesh.numProp + 2];
+                pos[v*3] = unionMesh.vertProperties[v*unionMesh.numProp];
+                pos[v*3 + 1] = unionMesh.vertProperties[v*unionMesh.numProp + 1];
+                pos[v*3 + 2] = unionMesh.vertProperties[v*unionMesh.numProp + 2];
             }
             await writeFile(onePath, Buffer.from(buildSTLBuffer([{
-                name: 'eagle-ray', solids: [{ V: pos, I: mesh.triVerts }],
+                name: 'eagle-ray', solids: [{ V: pos, I: unionMesh.triVerts }],
             }]).buf));
-            console.log(`single: whole craft boolean-unioned · ${acc.volume().toFixed(1)} mm³ · ${acc.numTri()} triangles · → ${onePath}`);
+            console.log(`single: whole craft boolean-unioned · ${unionAcc.volume().toFixed(1)} mm³ · ${unionAcc.numTri()} triangles · → ${onePath}`);
         } catch (e){
             await writeFile(onePath, Buffer.from(buildSTLBuffer([{
                 name: 'eagle-ray', solids: allAirframeSolids,
@@ -209,6 +238,8 @@ export async function exportDevice(spec, { outDir = 'out', stl = true, m3f = fal
                 `torque ×${(elevon.values[0].capabilityNmm/elevon.values[0].hingeTorqueNmm).toFixed(1)} · ` +
                 `${elevon.diagnostics.filter(d => d.severity !== 'info').length} finding(s)`);
     summary.kinematics = kinematics;
+    summary.mass = { totalMassG: rollup.totalMassG, cg: rollup.cg, targetZ: rollup.targetZ,
+                     batteryZ: rollup.batteryZ, reachable: rollup.reachable, items: rollup.items };
     summary.vane = vane;
     summary.elevon = elevon;
     const summaryPath = join(outDir, 'summary.json');
