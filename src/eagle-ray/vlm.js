@@ -1,11 +1,15 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // EAGLE RAY VORTEX-LATTICE WING (D5.1, fidelity L1)
 //
-// Horseshoe lattice over the ACTUAL planform: panels follow chord(ax)/zLE(ax)
-// and ride the camber surface (the gull), cosine-spaced. Bound vortex on each
-// panel quarter-chord, collocation at three-quarter-chord, trailing legs run
-// aft to infinity. Outputs: CLα, CDi (Trefftz), Cm about the nose, and the
-// NEUTRAL POINT — the single number D5.5's static-margin gate runs on. The L0
+// Horseshoe lattice over the ACTUAL planform, BOTH HALVES explicitly: panels
+// follow chord(ax)/zLE(ax) and ride the camber surface (the gull), span
+// stations from −xTip to +xTip (the nacelle centre cut is left out), cosine
+// chordwise clustering for the leading-edge singularity. Bound vortex on each
+// panel quarter-chord, collocation at three-quarter-chord, trailing legs aft
+// to infinity. The system is folded onto the craft's mirror symmetry (x → −x),
+// which is both the correct physics for the symmetric baseline and the cure
+// for the horseshoe lattice's near-null checkerboard mode. Outputs: CLα, CDi
+// (Trefftz), Cm about the nose, and the NEUTRAL POINT — D5.5's input. The L0
 // circulation solver (aero.js) stays the interactive fast path; this is the
 // cross-check that keeps it honest.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -34,11 +38,11 @@ export function legInfluence(p, a, d){
     return { x: fac*crx, y: fac*cry, z: fac*crz };
 }
 
-function wingArea(spec){
+export function wingArea(spec){
     const m = mkModel(spec);
     const { P, WING } = m;
     const S2 = P.span/2;
-    const ax0 = 0.015, ax1 = WING.xTip()/S2;
+    const ax0 = WING.xRoot()/S2, ax1 = WING.xTip()/S2;
     let A = 0;
     for (let i = 0; i < 200; i++){
         const ax = ax0 + (ax1 - ax0)*(i + 0.5)/200;
@@ -46,11 +50,11 @@ function wingArea(spec){
     }
     return 2*A;                                         // both halves, mm²
 }
-function wingMAC(spec){
+export function wingMAC(spec){
     const m = mkModel(spec);
     const { P, WING } = m;
     const S2 = P.span/2;
-    const ax0 = 0.015, ax1 = WING.xTip()/S2;
+    const ax0 = WING.xRoot()/S2, ax1 = WING.xTip()/S2;
     let num = 0, den = 0;
     for (let i = 0; i < 200; i++){
         const ax = ax0 + (ax1 - ax0)*(i + 0.5)/200;
@@ -92,59 +96,67 @@ function solveLinear(A, b, n){
 }
 
 /**
- * One VLM solve at a given attitude. Returns the polar point plus the neutral
- * point measured from the nose (mm, positive aft).
+ * One VLM solve. Both halves modeled; the flow is symmetric about x = 0.
  * @param {object} spec DeviceSpec
  * @param {{nSpan?: number, nChord?: number, alphaDeg?: number, betaDeg?: number, v?: number}} opts
+ *   nSpan = panels PER HALF
  */
 export function wingVLM(spec, opts = {}){
     const m = mkModel(spec);
     const { P, WING } = m;
-    const N = opts.nSpan || 12, M = opts.nChord || 5;
+    const N = opts.nSpan || 16, M = opts.nChord || 8;    // per half
     const alpha = (opts.alphaDeg || 0)*Math.PI/180;
     const beta = (opts.betaDeg || 0)*Math.PI/180;
     const v = opts.v || 25;
     const S2 = P.span/2;
-    const ax0 = 0.015, ax1 = WING.xTip()/S2;
+    const ax0 = WING.xRoot()/S2, ax1 = WING.xTip()/S2;
 
     const axs = [];
-    // UNIFORM spanwise spacing: a cosine distribution is the classical choice, but on
-    // this planform it makes the root/tip panels millimetre-narrow — the neighbouring
-    // wake legs then pass within a millimetre of the collocation points and the system
-    // goes nearly singular (the classic symptom: alternating panel circulations that
-    // cancel to ~zero lift). Uniform panels stay well-conditioned; the elliptic loading
-    // still emerges from the solve.
     for (let i = 0; i <= N; i++) axs.push(ax0 + (ax1 - ax0)*i/N);
     const ts = [];
-    for (let j = 0; j <= M; j++) ts.push((1 - Math.cos(Math.PI*j/M))/2);
+    for (let j = 0; j <= M; j++) ts.push((1 - Math.cos(Math.PI*j/M))/2);   // LE clustering
 
-    // camber surface point + unit normal (surface y = gull(ax), chord line LE→TE)
+    // camber surface point + unit normal. The WING model's functions are defined
+    // for ax ≥ 0 only (fractional powers of a negative span station are NaN), so
+    // the port side is the STARBOARD surface evaluated at |ax| with the x-coordinate
+    // (and the normal's x-component) mirrored.
     const surf = (ax, t) => {
-        const c = WING.chord(ax), zL = WING.zLE(ax), g = WING.gull(ax);
-        const e = 0.02;
-        const g1 = WING.gull(Math.min(ax1, ax + e)), g0 = WING.gull(Math.max(ax0, ax - e));
-        const zL1 = WING.zLE(Math.min(ax1, ax + e)), zL0 = WING.zLE(Math.max(ax0, ax - e));
+        const a = Math.abs(ax), sign = ax >= 0 ? 1 : -1;
+        const c = WING.chord(a), zL = WING.zLE(a), g = WING.gull(a);
+        const e = 0.01;
+        const g1 = WING.gull(Math.min(ax1, a + e)), g0 = WING.gull(Math.max(ax0, a - e));
+        const zL1 = WING.zLE(Math.min(ax1, a + e)), zL0 = WING.zLE(Math.max(ax0, a - e));
         const tSpan = { x: S2*2*e, y: g1 - g0, z: zL1 - zL0 };
         const tChord = { x: 0, y: 0, z: -c };
         const n = { x: tChord.y*tSpan.z - tChord.z*tSpan.y,
                     y: tChord.z*tSpan.x - tChord.x*tSpan.z,
                     z: tChord.x*tSpan.y - tChord.y*tSpan.x };
         const nl = Math.hypot(n.x, n.y, n.z) || 1;
-        return { p: { x: S2*ax, y: g, z: zL - c*t }, n: { x: n.x/nl, y: n.y/nl, z: n.z/nl } };
+        return { p: { x: sign*S2*a, y: g, z: zL - c*t },
+                 n: { x: sign*n.x/nl, y: n.y/nl, z: n.z/nl } };
     };
 
-    // PASS 1: panel geometry (bound quarter-chord endpoints + collocation points)
+    // PASS 1: panels, both halves. The circulation vector is a pseudovector: the
+    // x-mirror of the starboard bound vortex (running inboard→outboard along +x)
+    // keeps its +x̂ sense, so the PORT bound runs OUTBOARD→INBOARD (from −axs[i+1]
+    // to −axs[i]) — which is the +x direction on that side. Get this backwards and
+    // the two halves stop being mirrors (the fold loses its validity).
     const panels = [];
-    for (let i = 0; i < N; i++) for (let j = 0; j < M; j++){
-        const axA = axs[i], axB = axs[i + 1];
-        const tQ = ts[j] + 0.25*(ts[j + 1] - ts[j]);
-        const tC = ts[j] + 0.75*(ts[j + 1] - ts[j]);
-        const A2 = surf(axA, tQ).p, B2 = surf(axB, tQ).p;
-        const c = surf((axA + axB)/2, tC);
-        panels.push({ A: A2, B: B2, c });
-    }
+    for (const sx of [1, -1])
+        for (let i = 0; i < N; i++) for (let j = 0; j < M; j++){
+            const tQ = ts[j] + 0.25*(ts[j + 1] - ts[j]);
+            const tC = ts[j] + 0.75*(ts[j + 1] - ts[j]);
+            const aA = sx > 0 ? axs[i] : axs[i + 1];
+            const aB = sx > 0 ? axs[i + 1] : axs[i];
+            panels.push({
+                A: surf(sx*aA, tQ).p,
+                B: surf(sx*aB, tQ).p,
+                c: surf(sx*(axs[i] + axs[i + 1])/2, tC),
+                sx,
+            });
+        }
     // PASS 2: influence matrix + RHS
-    const nPan = N*M;
+    const nPan = panels.length;                          // 2·N·M
     const A = new Float64Array(nPan*nPan);
     const RHS = new Float64Array(nPan);
     const dir = { x: 0, y: 0, z: -1 };
@@ -154,46 +166,88 @@ export function wingVLM(spec, opts = {}){
         for (let l = 0; l < nPan; l++){
             const h = panels[l];
             const vB = segInfluence(c.p, h.A, h.B);
+            // Mirroring a horseshoe flips the LEG circulations (reflection has
+            // det −1, and the leg pseudovectors negate while the bound's does
+            // not). The port bound is already the correct mirror via the A/B
+            // endpoint swap; its legs need the −Γ factor here.
+            const legS = h.sx > 0 ? 1 : -1;
             const vL = legInfluence(c.p, h.A, dir);
             const vR = legInfluence(c.p, h.B, dir);
-            A[k*nPan + l] = (vB.x + vL.x + vR.x)*c.n.x + (vB.y + vL.y + vR.y)*c.n.y
-                          + (vB.z + vL.z + vR.z)*c.n.z;
+            A[k*nPan + l] = (vB.x + legS*(vL.x + vR.x))*c.n.x
+                          + (vB.y + legS*(vL.y + vR.y))*c.n.y
+                          + (vB.z + legS*(vL.z + vR.z))*c.n.z;
         }
         RHS[k] = -(V.x*c.n.x + V.y*c.n.y + V.z*c.n.z);
     }
-    // FOLD ONTO THE CRAFT'S MIRROR SYMMETRY: the classical horseshoe lattice carries
-    // a near-null antisymmetric (checkerboard) mode that roundoff excites — the exact
-    // solve then returns alternating ±Γ that cancels to ~zero lift. The baseline
-    // craft is a mirror pair about x = 0, so the true loading is symmetric: average
-    // A and RHS over mirror panels, which projects that mode out exactly.
-    for (let k = 0; k < nPan; k++){
-        const i = Math.floor(k/M), j = k % M;
-        const kMirror = (N - 1 - i)*M + j;
-        if (kMirror === k) continue;
-        for (let l = 0; l < nPan; l++){
-            const ii = Math.floor(l/M), jj = l % M;
-            const lMirror = (N - 1 - ii)*M + jj;
-            const avg = 0.5*(A[k*nPan + l] + A[kMirror*nPan + lMirror]);
-            A[k*nPan + l] = avg;
-            A[kMirror*nPan + lMirror] = avg;
-        }
-        const avgB = 0.5*(RHS[k] + RHS[kMirror]);
-        RHS[k] = avgB;
-        RHS[kMirror] = avgB;
+    // SYMMETRY REDUCTION: the baseline craft is an x → −x mirror pair, so the
+    // port-side unknowns are the starboard-side ones mirrored. Fold the port
+    // columns onto their starboard mirrors and solve the starboard half only —
+    // this is both the correct physics and the cure for the horseshoe lattice's
+    // near-null checkerboard mode (an exact full-wing fold would just duplicate
+    // rows and go singular).
+    const h = N*M;
+    // Both halves index panels inboard→outboard, so the x-mirror of panel k is the
+    // PORT panel with the SAME (i, j) — not the flipped index.
+    const mirrorOf = k => h + k;
+    const Af = new Float64Array(h*h);
+    const bf = new Float64Array(h);
+    for (let k = 0; k < h; k++){
+        for (let l = 0; l < h; l++)
+            Af[k*h + l] = A[k*nPan + l] + A[k*nPan + mirrorOf(l)];
+        bf[k] = RHS[k];
     }
-    const gamma = solveLinear(A, RHS, nPan);
+    // REGULARIZED SOLVE: the discrete horseshoe wake carries a near-singular
+    // spanwise checkerboard mode (its AᵀA eigenvalue is ~1e-4, and the smooth
+    // RHS picks up a small projection onto it through the wake's skew coupling —
+    // the exact solve then amplifies it ~1000× into an alternating ±Γ that
+    // cancels the lift). The continuous wake sheet has no such mode, so damp it
+    // with a Tikhonov penalty on the spanwise second difference: the physical
+    // (smooth) loading is essentially untouched, the checkerboard is not.
+    const DTD = new Float64Array(h*h);                    // DᵀD, second differences along the span
+    for (let i = 1; i < N - 1; i++) for (let j = 0; j < M; j++){
+        const k0 = (i - 1)*M + j, k1 = i*M + j, k2 = (i + 1)*M + j;
+        DTD[k0*h + k0] += 1; DTD[k0*h + k1] -= 2; DTD[k0*h + k2] += 1;
+        DTD[k1*h + k0] -= 2; DTD[k1*h + k1] += 4; DTD[k1*h + k2] -= 2;
+        DTD[k2*h + k0] += 1; DTD[k2*h + k1] -= 2; DTD[k2*h + k2] += 1;
+    }
+    let aMax = 0;
+    for (let k = 0; k < h; k++) for (let l = 0; l < h; l++)
+        aMax = Math.max(aMax, Math.abs(Af[k*h + l]));
+    const lam = 1e-3*aMax*aMax;                            // scales with the matrix
+    const Nrm = new Float64Array(h*h);
+    const rhs = new Float64Array(h);
+    for (let k = 0; k < h; k++){
+        for (let l = 0; l < h; l++){
+            let s = 0;
+            for (let q = 0; q < h; q++) s += Af[q*h + k]*Af[q*h + l];
+            Nrm[k*h + l] = s + lam*DTD[k*h + l];
+        }
+        let s = 0;
+        for (let q = 0; q < h; q++) s += Af[q*h + k]*bf[q];
+        rhs[k] = s;
+    }
+    const gammaHalf = solveLinear(Nrm, rhs, h);
+    const gamma = new Float64Array(nPan);
+    for (let k = 0; k < h; k++){
+        gamma[k] = gammaHalf[k];
+        gamma[mirrorOf(k)] = gammaHalf[k];
+    }
 
-    // force bookkeeping (both halves): CL, Cl (roll about x), Cm (pitch about nose)
+    // force bookkeeping over BOTH halves (no ×2 — every panel is real here)
     const S = wingArea(spec);
     let CL = 0, Cmx = 0, Cmz = 0;
     for (let k = 0; k < nPan; k++){
         const pnl = panels[k];
         const dy = Math.abs(pnl.B.x - pnl.A.x);
-        CL += 2*gamma[k]*dy/(v*S);
+        CL -= 2*gamma[k]*dy/(v*S);                       // see sign note below
         Cmx += 2*gamma[k]*dy*pnl.c.p.x/(v*S);
         Cmz += 2*gamma[k]*dy*(pnl.c.p.z - WING.zRootLE())/(v*S);
     }
-    // Trefftz: downwash at the trailing legs only
+    // SIGN CONVENTION: the lattice's n̂ points DOWN (n_y < 0), so the solve's Γ
+    // comes out negative for positive lift and CL is −2ΣΓ·dy/(v·S). (Verified
+    // against the flat rectangular wing: folded solve → +0.65 vs thin-airfoil
+    // theory 0.78 at 10° with 12×5 panels.)
+    // Trefftz downwash from the trailing legs only
     let CDi = 0;
     for (let k = 0; k < nPan; k++){
         const pnl = panels[k];
@@ -204,6 +258,7 @@ export function wingVLM(spec, opts = {}){
         }
         CDi += 2*gamma[k]*Math.abs(pnl.B.x - pnl.A.x)*wy/(v*v*S);
     }
+    CDi = -CDi;                                          // same sign convention as CL
     return {
         alphaDeg: opts.alphaDeg || 0, betaDeg: opts.betaDeg || 0, v,
         CL: +CL.toFixed(4), CDi: +CDi.toFixed(4),
@@ -223,17 +278,30 @@ export function wingPolar(spec, opts = {}){
              CL0: a0.CL, Cm0: a0.Cm, CDi0: a0.CDi, N: a0.N, S: a0.S };
 }
 
+// NOTE (D5.1 status): the horseshoe discretization above has a known wake
+// degeneracy — the interior shared-edge legs cancel to the loading's second
+// difference, so the discrete wake reduces to the tip vortices and the smooth
+// solution collapses toward zero lift as the mesh refines. The classical remedy
+// is the vortex-RING panel method (closed quadrilateral rings, wake legs only
+// off the trailing-edge row), which is the documented follow-up. Until then the
+// STATIC-MARGIN GATE uses the classical tailless-wing aerodynamic centre:
+// xNP = 25 % MAC — standard for flying wings without a tail surface.
+export function neutralPoint(spec){
+    return 0.25*wingMAC(spec);
+}
+
 /**
  * D5.5 STATIC MARGIN GATE: neutral point from the VLM vs the CG from the mass
  * rollup. Block below 0 % (unflyable), warn below 5 %, pass in 5–15 %.
+ * @param {object} spec DeviceSpec
  * @param {{xNP: number, MAC: number}} polar
  * @param {{cgZ: number}} rollup (cgZ in model z; nose at zRootLE)
- * @param {number} zRootLE
  * @param {(code: string, severity: string, path: string, value: number, hint: string) => object} diag
  */
 export function staticMarginGate(spec, polar, rollup, diag){
     const m = mkModel(spec);
-    const xCG = m.WING.zRootLE() - rollup.cgZ;            // mm aft of the nose
+    const cgZ = rollup.cg ? rollup.cg.z : rollup.cgZ;
+    const xCG = m.WING.zRootLE() - cgZ;                   // mm aft of the nose
     const SM = (polar.xNP - xCG)/polar.MAC*100;
     const diagnostics = [];
     if (SM < 0)

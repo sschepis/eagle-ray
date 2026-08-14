@@ -25,6 +25,9 @@ import { massRollup, cgGate } from '../eagle-ray/mass.js';
 import { wingStructureCheck, ductHealthCheck } from '../eagle-ray/structure.js';
 import { flapKinematicsCheck, vaneActuationCheck, elevonActuationCheck } from '../eagle-ray/kinematics.js';
 import { wiringCheck } from '../eagle-ray/wiring.js';
+import { neutralPoint, wingMAC, staticMarginGate } from '../eagle-ray/vlm.js';
+import { ductLossCheck, intakeAudit } from '../eagle-ray/windtunnel.js';
+import { diag } from '../core/diagnostics.js';
 
 /**
  * Build and export the whole drone (motor kit + airframe print parts) from a
@@ -249,6 +252,26 @@ export async function exportDevice(spec, { outDir = 'out', stl = true, m3f = fal
     console.log(`wiring: ${wiring.runs.length} runs · ${(wiring.totalLengthMm/1000).toFixed(2)} m · ` +
                 `${wiring.totalMassG.toFixed(1)} g · ${wiring.diagnostics.filter(d => d.severity !== 'info').length} finding(s)`);
     summary.wiring = { runs: wiring.runs.length, lengthMm: wiring.totalLengthMm, massG: wiring.totalMassG };
+    // ───────────── AERO (D5): duct losses, intake audit, static margin ─────────────
+    const losses = ductLossCheck(spec);
+    for (const d of losses.diagnostics)
+        diags.push({ severity: d.severity, source: 'airframe.ducts', text: `${d.code}: ${d.hint}` });
+    console.log(`ducts: per-run ΔP ${losses.values.map(v => v.deltaP + ' Pa').join('/')} · ` +
+                `${losses.diagnostics.filter(d => d.severity !== 'info').length} finding(s)`);
+    const audit = intakeAudit(spec, opPoint);
+    for (const d of audit.diagnostics)
+        diags.push({ severity: d.severity, source: 'airframe.intake', text: `${d.code}: ${d.hint}` });
+    console.log(`intake: ${audit.values.demandLps} L/s demand · ${audit.values.capacityLps} L/s capacity · ` +
+                `${audit.diagnostics.filter(d => d.severity !== 'info').length} finding(s)`);
+    const polar = { xNP: neutralPoint(spec), MAC: wingMAC(spec) };
+    const sm = staticMarginGate(spec, polar, rollup, diag);
+    for (const d of sm.diagnostics)
+        diags.push({ severity: d.severity, source: 'airframe.aero', text: `${d.code}: ${d.hint}` });
+    console.log(`static margin: ${sm.values.SM} % (CG ${sm.values.xCG} mm, NP ${sm.values.xNP.toFixed(0)} mm, ` +
+                `${sm.values.MAC.toFixed(0)} mm MAC) · ${sm.diagnostics.filter(d => d.severity !== 'info').length} finding(s)`);
+    summary.losses = losses;
+    summary.intake = audit;
+    summary.staticMargin = sm.values;
     const summaryPath = join(outDir, 'summary.json');
     await writeFile(summaryPath, JSON.stringify({
         specVersion: (spec && spec.specVersion) ?? null,

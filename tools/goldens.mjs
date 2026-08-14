@@ -78,6 +78,8 @@ async function computeEagleRay(){
         alphaPT: round(S.alphaPT),
         cmuRef: round(S.cmuRef, 6),
         ducts,
+        // D5.4 authority matrix pin: the port patterns the D6 mixer will consume
+        authority: (await (await import('../src/eagle-ray/windtunnel.js')).portAuthoritySweep(defaults())).patterns,
     };
 }
 

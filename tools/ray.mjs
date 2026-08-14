@@ -527,6 +527,31 @@ async function cmdExport(args) {
 }
 
 async function cmdSimulate(args) {
+  // D5.4: --sweep runs the port-authority matrix (patterns × airspeed, L0 solver)
+  if (args.includes('--sweep')){
+    const specPath = args.find((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1] === '--out'));
+    const spec = await readValidSpec('simulate', specPath);
+    if (!spec) return;
+    try {
+      const { portAuthoritySweep } = await import('../src/eagle-ray/windtunnel.js');
+      const res = portAuthoritySweep(spec);
+      const outPath = path.resolve(optsOut(args) || 'out/');
+      await mkdir(outPath, { recursive: true });
+      const f = path.join(outPath, 'authority-sweep.json');
+      await writeFile(f, JSON.stringify(res, null, 2) + '\n');
+      console.log(`sweep: ${res.rows.length} points · ${res.patterns.length} patterns (L0) → ${f}`);
+      for (const p of res.patterns){
+        const r = p.at25mps;
+        console.log(`  ${p.pattern.padEnd(9)} @20 m/s: ΔL ${r.dL_N} N · roll ${r.roll_Nm} N·m · pitch ${r.pitch_Nm} N·m · ` +
+                    `lat ${r.latAcc_g} g`);
+      }
+      return;
+    } catch (e){
+      console.log(`simulate --sweep failed: ${e.message}`);
+      process.exitCode = 1;
+      return;
+    }
+  }
   const spec = await readValidSpec('simulate', args[0]);
   if (!spec) return;
   try {
@@ -595,3 +620,9 @@ async function main() {
 }
 
 await main();
+
+// --out flag for simulate --sweep (kept tiny; the export parser owns its own)
+function optsOut(argv){
+    const i = argv.indexOf('--out');
+    return i >= 0 ? argv[i + 1] : null;
+}

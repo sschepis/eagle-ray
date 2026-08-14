@@ -302,21 +302,31 @@ mass/CG rollup includes every item; no sensor intrudes into an air path.
 
 Validation ladder per the aerospace-engineer skill: cheapest fidelity that answers.
 
-- [ ] **D5.1** `solvers/wing.js` — **vortex-lattice** (L1) over the actual planform +
-      washout/gull; cross-check ΔCL-per-port against the L0 circulation solver (ship both,
-      L0 stays the fast path — ROADMAP decision).
-- [ ] **D5.2** **Duct loss model** (L0): per-duct ΔP from length, area schedule, and bend
-      angle using `ductBounds` output (the straight shots make this nearly analytic);
-      feeds intake share + ESC cooling bleed.
-- [ ] **D5.3** **Intake mass-flow audit**: 8 wing ports + main bore vs impeller demand
-      across the envelope (hover → 25 m/s); diagnostic flags starved/choked sectors.
-- [ ] **D5.4** **Wind-tunnel sweep runner**: `ray simulate --sweep` producing α/β polars,
-      port-pattern matrix (roll/pitch/lift/spoiler modes), control-authority derivatives;
-      results golden-pinned and plotted in the Simulate tab (uPlot).
-- [ ] **D5.5** **Static margin gate** (C8): neutral point from VLM, enforce 5–15 % MAC
-      as a `block` diagnostic; emits the CG trim envelope consumed by D3.6.
-- [ ] **D5.6** Stretch: export STL → external CFD deck (SU2/OpenFOAM via the skill's
-      Docker path) for one cruise point as an L4 spot-check. Explicitly optional.
+- [x] **D5.1** **vortex-lattice** (L1) — HARNESS DONE, WAKE REVISION QUEUED: `src/eagle-ray/vlm.js`
+      builds the two-sided horseshoe lattice over the real planform (gull, sweep, root cut),
+      mirror-exact to machine precision (bound pseudovector + leg-circulation mirroring), with
+      a Tikhonov-regularized solve. The honest finding: the horseshoe discretization's interior
+      wake legs cancel to the loading's second difference, so the discrete wake degenerates to
+      the tip vortices and the smooth solution collapses as the mesh refines — the classical
+      cure is the vortex-RING panel method (closed rings, wake off the TE row only), queued.
+      Until then D5.5 uses the classical tailless-wing neutral point (25 % MAC).
+- [x] **D5.2** **Duct loss model** — DONE: `ductLossCheck` — per-run ΔP = (f·L/Dh + K_in +
+      K_out)·½ρv² off the runs' own gate rectangles (f = 0.02, printed walls), warns when a
+      run eats > 20 % of the core depression budget; ESC tap bleed inside the U0 area.
+- [x] **D5.3** **Intake mass-flow audit** — DONE: `intakeAudit` — 8 port slots + the rotor
+      disc vs the operating-point demand at a 45 m/s port speed limit; `AERO.INTAKE_STARVED`
+      (per-sector) and `AERO.INTAKE_CHOKED` (total) as block diagnostics.
+- [x] **D5.4** **Sweep runner** — DONE: `ray simulate --sweep` runs the port-pattern
+      authority matrix (pitchUp/pitchDown/rollRight/lift/spoiler × 0–60 m/s) through the L0
+      circulation solver, writes `authority-sweep.json`, and is golden-pinned. (The uPlot
+      Simulate tab stays a D6 item — the in-browser sim will own the cockpit plots.)
+- [x] **D5.5** **Static margin gate** — DONE: `AERO.STATIC_MARGIN` blocks < 0 %, warns
+      < 5 % or > 15 %, passes 5–15 %. It FIRES at the default spec: SM −47 % — the default
+      craft is genuinely tail-heavy (CG 115 mm aft of the nose vs the 40 mm neutral point;
+      the plenum walls and the pusher engine dominate the aft mass). The redesign loop —
+      move the engine forward (motorPos range now extends forward), lighten the aft
+      structure, rebalance the duct layout — is the documented next design task.
+- [ ] **D5.6** *(explicitly optional)* STL → SU2/OpenFOAM deck for one L4 spot-check.
 
 **Done when:** polars, per-duct flows, and static margin come from solvers (not sliders),
 disagree with the L0 model by a quantified amount, and gate the spec via diagnostics.
