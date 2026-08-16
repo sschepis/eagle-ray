@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kenodyne rim motor — brushless, designed for the engine</title>
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.185.1/build/three.module.js", "three/examples/jsm/": "https://unpkg.com/three@0.185.1/examples/jsm/" } }
+</script>
+<style>
+:root { --bg:#0a0a16; --pan:#0d0d1a; --card:#111124; --bord:#1e1e35; --ink:#c0c0d0; --dim:#666680;
+        --accent:#ff8833; --accent2:#3399ff; --green:#40b860; --red:#e04040; --warn:#e0a030; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); display:flex; height:100vh; overflow:hidden;
+       font:12px/1.45 'Segoe UI',system-ui,sans-serif; }
+a { color:var(--accent2); } a:hover { color:var(--accent); }
+#side { width:352px; flex:0 0 352px; background:var(--pan); border-right:1px solid var(--bord); overflow-y:auto; padding:12px; }
+#main { flex:1; position:relative; }
+#view { position:absolute; inset:0; }
+#view canvas { display:block; }
+h1 { font-size:15px; margin:0 0 2px; color:#fff; }
+.sub { color:var(--dim); font-size:10.5px; margin-bottom:10px; line-height:1.4; }
+.grp { border-top:1px solid var(--bord); margin-top:10px; padding-top:8px; }
+.grp h2 { font-size:10px; text-transform:uppercase; letter-spacing:.09em; color:var(--accent); margin:0 0 6px; font-weight:700; }
+.row { display:flex; align-items:center; gap:8px; margin:3px 0; font-size:11px; }
+.row label { flex:1 1 auto; color:var(--ink); }
+.row input[type=range] { flex:0 0 104px; accent-color:var(--accent); }
+.row select { flex:0 0 108px; background:#14142a; color:var(--text); border:1px solid var(--bord);
+              border-radius:3px; padding:2px 4px; font:inherit; font-size:11px; }
+.row .val { flex:0 0 46px; text-align:right; color:var(--accent2); font-variant-numeric:tabular-nums; }
+.row .unit { flex:0 0 28px; font-size:10px; color:var(--dim); }
+.note { font-size:10.5px; color:var(--dim); line-height:1.5; margin-top:5px; }
+.note b { color:var(--ink); }
+button { background:#1a1a30; color:var(--ink); border:1px solid var(--bord); border-radius:4px;
+         padding:5px 10px; font:inherit; font-size:11px; cursor:pointer; }
+button:hover { border-color:var(--accent); }
+button.p { background:var(--accent); color:#0a0a16; border-color:var(--accent); font-weight:700; }
+button.p:disabled { opacity:.4; cursor:default; }
+button.on { border-color:var(--accent); color:var(--accent); }
+.seg { display:flex; gap:5px; margin:2px 0 4px; }
+.seg button { flex:1 1 0; padding:6px 4px; line-height:1.3; }
+#out .r, #cmp .r { display:flex; justify-content:space-between; gap:8px; font-size:11px; margin:2px 0; }
+#out .r b, #cmp .r b { font-variant-numeric:tabular-nums; color:#fff; font-weight:600; }
+#msg { font-size:10.5px; margin-top:8px; line-height:1.5; }
+#msg .f { color:var(--red); } #msg .p { color:var(--green); } #msg .w { color:var(--warn); }
+#hud { position:absolute; left:12px; top:12px; font-size:11px; color:var(--dim);
+       background:rgba(13,13,26,.85); padding:6px 9px; border:1px solid var(--bord); border-radius:4px; z-index:5; }
+#hud b { color:var(--accent); }
+#hud button { background:none; border:1px solid var(--bord); color:var(--dim); border-radius:3px;
+              padding:0 6px; font:inherit; font-size:10px; cursor:pointer; margin:0 3px; }
+#hud button:hover { color:var(--accent); border-color:var(--accent); }
+#hud button.on { color:var(--accent); border-color:var(--accent); }
+#gauges { position:absolute; left:12px; bottom:10px; display:flex; flex-wrap:wrap;
+          justify-content:flex-start; gap:12px; z-index:5; pointer-events:none; max-width:62%; }
+#console { position:absolute; right:12px; bottom:10px; display:flex; flex-direction:column; gap:10px;
+           align-items:flex-end; z-index:5; pointer-events:none; max-width:44%; }
+#console .thr { pointer-events:auto; background:rgba(13,13,26,.85); border:1px solid var(--bord);
+                border-radius:6px; padding:8px 12px; display:flex; gap:16px; align-self:flex-end; }
+#gauges .tcol, #console .tcol { display:flex; flex-direction:column; align-items:center; gap:6px; }
+#gauges .tcol label, #console .tcol label { font-size:8.5px; letter-spacing:.06em; color:var(--dim);
+                                            text-transform:uppercase; }
+#gauges .tcol .val, #console .tcol .val { font-size:10px; color:var(--accent);
+                                          font-variant-numeric:tabular-nums; }
+#gauges input.vert, #console input.vert { writing-mode:vertical-lr; direction:rtl; width:14px;
+                                          height:120px; accent-color:var(--accent); }
+#console .tcol button { background:none; border:1px solid #40b860; color:#40b860; border-radius:4px;
+                        padding:5px 8px; font:inherit; font-size:10px; letter-spacing:.04em;
+                        cursor:pointer; min-width:56px; }
+#gauges .g { background:rgba(13,13,26,.85); border:1px solid var(--bord); border-radius:6px;
+             padding:2px 8px 5px; }
+#gauges .g svg { display:block; }
+#gauges .lbl, #console .lbl { text-align:center; font-size:9px; letter-spacing:.09em; color:var(--dim);
+                              text-transform:uppercase; margin-top:1px; }
+#gauges .p, #console .p { background:rgba(13,13,26,.85); border:1px solid var(--bord); border-radius:6px;
+                          padding:7px 10px 5px; min-width:178px; align-self:center; }
+#gauges .prow, #console .prow { display:flex; align-items:center; gap:6px; margin:5px 0; }
+#gauges .prow .pl, #console .prow .pl { flex:0 0 64px; color:var(--dim); font-size:8.5px;
+                                        letter-spacing:.06em; text-transform:uppercase; }
+#gauges .prow .track, #console .prow .track { flex:1 1 auto; height:7px; background:#14142a;
+                                              border:1px solid var(--bord); border-radius:3px;
+                                              overflow:hidden; }
+#gauges .prow .fill, #console .prow .fill { height:100%; width:0%; transition:width .3s ease; }
+#gauges .prow .pv, #console .prow .pv { flex:0 0 52px; text-align:right; color:#fff; font-size:10px;
+                                        font-variant-numeric:tabular-nums; }
+</style>
+</head>
+<body>
+<div id="side">
+  <h1>Kenodyne rim motor</h1>
+  <div class="sub">A brushless machine designed for THIS engine: magnets on the rotor rim, an ironless
+    winding bonded inside the duct wall. KV becomes a winding choice — the 2750&nbsp;KV catalogue floor
+    that limits the stern generator disappears — and the duct flow cools the copper. Zero cogging, so
+    the flow can start the generator; zero shaft blockage in the core the engine works so hard to empty.</div>
+
+  <div class="grp"><h2>Architecture</h2>
+    <div class="seg">
+      <button id="a-twin">PRINTED rim<br>electric regen</button>
+      <button id="a-cots">STANDARD<br>brushless</button>
+    </div>
+    <div class="note" id="a-note"></div>
+  </div>
+
+  <div class="grp" id="g-cots" style="display:none"><h2>Propulsion kit — bought motors</h2>
+    <div class="row"><label>Crown motor</label><select id="s-cotsC"></select></div>
+    <div class="row"><label>Stern motor</label><select id="s-cotsS"></select></div>
+    <div class="row"><label>Crown prop &#8960;</label><input type="range" id="p-cotsD" min="38" max="52" step="1"><span class="val" id="v-cotsD"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Stern prop &#8960;</label><input type="range" id="p-cotsSd" min="28" max="42" step="1"><span class="val" id="v-cotsSd"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Stern regen</label><select id="s-cotsRegen">
+      <option value="active">ACTIVE — 4-quadrant ESC (+10 g)</option>
+      <option value="none">NONE — diode only, cannot reach the pack</option>
+    </select></div>
+    <div class="note">Two catalogue outrunners on printed mount kits — a glue ring notched at the
+      phase-lead azimuths, struts, and a motor plate, one kit per end. Orientation follows the
+      airflow: the <b>crown is a tractor</b> — propeller first, the motor hanging behind it — and
+      the <b>stern is a pusher</b> — motor first, propeller behind at the exhaust. Both plates carry
+      3 lead slots, so each motor's wires thread the plate straight, run up (crown) or out (stern)
+      through the body's wire slots, and ride the printed channels to the connector pads — nothing
+      routed through thin air. <b>Motor sizing:</b> the crown carries the 65&nbsp;W motor because its
+      rating must cover the thrust duty (22–30&nbsp;W shaft plus bursts) — the stern's running only
+      relieves the crown's back-pressure, a few watts, never the thrust. The <b>stern carries the
+      low-KV beefy motor</b> (1505 2500KV at the defaults) because regen current is I&nbsp;=&nbsp;P/V
+      — at the few volts a windmilling catalogue motor makes, the harvest flows at several amps, and
+      only the low-resistance motor holds on to any of it. <b>Regen:</b> with a 3S pack, PASSIVE
+      (diode) regen is impossible — the catalogue KV floor means 2–4&nbsp;V of back-EMF against
+      11.1&nbsp;V, which is exactly why the printed stern is wound to 576&nbsp;rpm/V. The kit's
+      ACTIVE option runs the stern through a <b>4-quadrant ESC</b> that rectifies and boosts the low
+      back-EMF — real, at the cost of ~10&nbsp;g and its conversion loss. The props are fixed-pitch
+      (2&Prime; crown, 1.57&Prime; stern at the defaults) and bought, not printed.</div>
+  </div>
+
+  <div class="grp"><h2>Engine interface</h2>
+    <div class="row"><label>Duct &#8960; (at crown)</label><input type="range" id="p-duct" min="40" max="90" step="1"><span class="val" id="v-duct"></span><span class="unit">mm</span></div>
+    <div class="row" id="r-crownD"><label>Crown tip &#8960;</label><input type="range" id="p-crownD" min="24" max="70" step="1"><span class="val" id="v-crownD"></span><span class="unit">mm</span></div>
+    <div class="row" id="r-sbore"><label>Stern bore &#8960;</label><input type="range" id="p-sbore" min="26" max="60" step="1"><span class="val" id="v-sbore"></span><span class="unit">mm</span></div>
+    <div class="row" id="r-sternD"><label>Stern tip &#8960;</label><input type="range" id="p-sternD" min="18" max="50" step="1"><span class="val" id="v-sternD"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Crown rpm</label><input type="range" id="p-rpmC" min="0" max="40000" step="500"><span class="val" id="v-rpmC"></span><span class="unit"></span></div>
+    <div class="row"><label>Stern free rpm</label><input type="range" id="p-rpmSf" min="1000" max="20000" step="250"><span class="val" id="v-rpmSf"></span><span class="unit"></span></div>
+    <div class="row"><label>Crown shaft power</label><input type="range" id="p-pw" min="3" max="60" step="1"><span class="val" id="v-pw"></span><span class="unit">W</span></div>
+    <div class="row"><label>Duct flow @20k rpm</label><input type="range" id="p-q" min="4" max="60" step="1"><span class="val" id="v-q"></span><span class="unit">L/s</span></div>
+    <div class="note" style="margin-top:2px"><b>How to size it:</b> decide the all-up weight, then set
+      <b>Crown shaft power</b> until the thrust gauge reads ≈0.7–1.0&times; the weight (N ≈ g&divide;100)
+      — with the stern throttle at 0, a static pull test. A 500&nbsp;mm-span manta at ~120&nbsp;g
+      wants ~0.85–1.2&nbsp;N static; the defaults are tuned for it: 26&nbsp;W of jet power through
+      the &Oslash;34 screw annulus caps at ~0.8&nbsp;N static (T/W ≈ 0.7 for 120&nbsp;g, with the
+      suction lift on top). The <b>power cap</b> in the Optimizer is a separate search constraint —
+      your battery/ESC budget — not an engine setting.</div>
+    <div class="row"><label>Drag area</label><input type="range" id="p-dragA" min="0.002" max="0.05" step="0.001"><span class="val" id="v-dragA"></span><span class="unit">m&sup2;</span></div>
+    <div class="row"><label>Pressure bias</label><input type="range" id="p-dp" min="-1500" max="1500" step="10"><span class="val" id="v-dp"></span><span class="unit">Pa</span></div>
+    <div class="row"><label>Pack cells</label><input type="range" id="p-cells" min="1" max="4" step="1"><span class="val" id="v-cells"></span><span class="unit">S</span></div>
+    <div class="note">Defaults read across from kenodyne2, re-sized for the 500&nbsp;mm manta: &Oslash;58
+      duct, &Oslash;46 crown, &Oslash;34 stern screw, 26&nbsp;W crown on a 3S pack, 40&nbsp;L/s of
+      duct flow at 22000&nbsp;rpm, stern throttled to a matched 18000 — the cavity sits near-neutral
+      and the static pull lands ~0.8&nbsp;N on a ~29&nbsp;W budget. The stern's free rpm is what the
+      flow gives it when it is unpowered (it windmills and generates); powered, the throttle drives
+      it to evacuate. <b>Pressure bias</b> is the external hand on the cavity — a dive or a
+      ram-pressure gain pushes it positive, a climb or gust pulls it negative — added on top of the
+      crown-push / stern-pull balance (see Flow regime).</div>
+  </div>
+
+  <div class="grp"><h2>Intake ports</h2>
+    <div class="row"><label>Ports</label><input type="range" id="p-ipn" min="4" max="12" step="1"><span class="val" id="v-ipn"></span><span class="unit"></span></div>
+    <div class="row"><label>Port height</label><input type="range" id="p-iph" min="3" max="12" step="0.5"><span class="val" id="v-iph"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Open fraction</label><input type="range" id="p-ipf" min="0.25" max="0.7" step="0.05"><span class="val" id="v-ipf"></span><span class="unit"></span></div>
+    <div class="note">Eight equal intakes open the blue duct wall <b>right under the crown motor</b>, so
+      the flow reaches the copper without threading the whole fore end. The pillars between them are
+      what is left of the wall &mdash; they carry the load the ports take out. Total throat is set by
+      open fraction &times; height, not the count: more ports just narrow each one.<br><br>Each port
+      carries a translucent flow membrane so you can read the air at a glance, in <b>both</b> baffle
+      states: <b style="color:#40b860">green when the plenum is a vacuum</b>,
+      <b style="color:#e04040">red when it is pressurised</b> &mdash; the brighter the membrane, the
+      harder the air is moving. These are the ducts to the wing plenums: suction pulls the boundary
+      layer off the wing, blow-out spills circulation lift.</div>
+  </div>
+
+  <div class="grp"><h2>Flow regime</h2>
+    <div class="row"><label>Tail drive</label><input type="range" id="p-drivek" min="1" max="2" step="0.05"><span class="val" id="v-drivek"></span><span class="unit">&times;</span></div>
+    <div class="row"><label>Plenum volume</label><input type="range" id="p-plenv" min="0.05" max="2" step="0.05"><span class="val" id="v-plenv"></span><span class="unit">L</span></div>
+    <div class="note"><b>Tail drive</b> is how hard the powered stern pumps, relative to the crown:
+      1&times; = matched evacuation (neutral), <b>1.2–1.5&times; is the useful vacuum band</b> — strong
+      enough to flip the intakes to suck, cheap enough not to stall (the model power-caps it anyway) —
+      and beyond ~1.7&times; it mostly stalls against its own vacuum. At the stern throttle's 0 the
+      stern windmills and generates; leave the slider at 1.3 and let the optimizer tune it.
+      <b>Plenum volume</b> defaults to <b>0.48&nbsp;L</b> — the Manta's wing-side volume, measured
+      from the real solids: the 32 plenum boxes (429&nbsp;cm³) plus the 8 collector duct-runs
+      (51&nbsp;cm³). The sealed cavity is always <b>duct + plenum</b>: the engine's own duct volume
+      (~34&nbsp;cm³ at defaults) is included in every sealed calculation — the resonator length, the
+      stored energy, and the fill/vent dynamics — so the total sealed volume is ~0.51&nbsp;L.</div>
+    <div class="note" id="fr-note"></div>
+    <div class="note">The throttle levers set the power state and the cavity follows: a <b>powered</b>
+      crown pushes air in, a <b>powered</b> stern evacuates — whichever pump wins sets the sign, and an
+      <b>unpowered</b> motor windmills and becomes a generator. The <b>baffles</b> (toggled on the
+      cockpit card) gate the intakes: open, the pressure bleeds to the wings through the finite
+      throats (lift); closed, there is <b>no escape</b> — the imbalance <b>accumulates</b>, the motors
+      droop against the pressure they build, and it settles only where their curves reconcile (or
+      holds still only if the RPMs are perfectly matched). <b>Baffles closed, the resonator is not
+      just the engine: it is engine plus the wing plenum</b>, so the cavity lengthens and its
+      resonance drops — the plenum volume is the acoustic tuning knob. The work the motor spent
+      winding the sealed cavity is <b>stored in the engine+plenum volume</b> and released as a slug of
+      wing air when the baffles open. Run <b>backwards</b>, pressurising the plenum makes the crown
+      fight the rising pressure while the <b>tail is relieved and gains</b> — the screw pitches itself
+      to the pressure and the stern harvests as a generator. The system settles at the equilibrium
+      where crown push, stern handling and baffle bleed balance; a gust or a dive perturbs it and the
+      tail recovers the energy. See <b>DESIGN.md</b> in <code>src/kenodyne-motor/</code> for the full
+      account.</div>
+  </div>
+
+  <div class="grp" id="g-mag"><h2>Magnet ring — both ends</h2>
+    <div class="row"><label>Pole count</label><input type="range" id="p-poles" min="10" max="36" step="2"><span class="val" id="v-poles"></span><span class="unit"></span></div>
+    <div class="row"><label>Magnet arc</label><input type="range" id="p-marc" min="2" max="8" step="0.5"><span class="val" id="v-marc"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Magnet thickness</label><input type="range" id="p-mt" min="1" max="3" step="0.25"><span class="val" id="v-mt"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Stack (axial)</label><input type="range" id="p-ls" min="3" max="12" step="0.5"><span class="val" id="v-ls"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Air gap</label><input type="range" id="p-gap" min="0.5" max="1.5" step="0.05"><span class="val" id="v-gap"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Gap flux B</label><input type="range" id="p-b" min="0.2" max="0.7" step="0.01"><span class="val" id="v-b"></span><span class="unit">T</span></div>
+    <div class="note">N52 blocks in a printed carrier bonded to the rotor rim (the carrier doubles as a
+      tip shroud). Gap flux: ~0.5&ndash;0.6&nbsp;T with a steel backing ring behind the magnets and a thin
+      one behind the winding; ~0.3&nbsp;T fully ironless. Ironless means zero cogging and no attraction
+      load on printed parts &mdash; the generator's flow-start argument.</div>
+  </div>
+
+  <div class="grp" id="g-crownW"><h2>Crown winding (drive)</h2>
+    <div class="row"><label>Turns / coil</label><input type="range" id="p-tc" min="1" max="40" step="1"><span class="val" id="v-tc"></span><span class="unit"></span></div>
+    <div class="row"><label>Wire &#8960;</label><input type="range" id="p-wc" min="0.1" max="0.8" step="0.02"><span class="val" id="v-wc"></span><span class="unit">mm</span></div>
+  </div>
+
+  <div class="grp" id="g-stern"><h2>Stern winding (generator)</h2>
+    <div class="row"><label>Turns / coil</label><input type="range" id="p-ts" min="1" max="80" step="1"><span class="val" id="v-ts"></span><span class="unit"></span></div>
+    <div class="row"><label>Wire &#8960;</label><input type="range" id="p-ws" min="0.08" max="0.5" step="0.02"><span class="val" id="v-ws"></span><span class="unit">mm</span></div>
+    <div class="note">The generator wants back-EMF &gt; pack voltage at whatever rpm the flow gives.
+      Same former, more turns of finer wire &mdash; the winding the catalogue cannot sell you.</div>
+  </div>
+
+  <div class="grp" id="g-vp"><h2>Variable-pitch stern</h2>
+    <div class="seg">
+      <button id="vp-on">springs + stops<br>self-pitching</button>
+      <button id="vp-off">fixed pitch</button>
+    </div>
+    <div class="row"><label>Slices</label><input type="range" id="p-vpn" min="3" max="9" step="1"><span class="val" id="v-vpn"></span><span class="unit"></span></div>
+    <div class="row"><label>Screw length</label><input type="range" id="p-vpl" min="8" max="30" step="1"><span class="val" id="v-vpl"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Hub &#8960; (springs)</label><input type="range" id="p-vphub" min="8" max="24" step="0.5"><span class="val" id="v-vphub"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Ribbon thickness</label><input type="range" id="p-vpt" min="0.4" max="1.4" step="0.05"><span class="val" id="v-vpt"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Ribbon height</label><input type="range" id="p-vpf" min="0.4" max="2.4" step="0.1"><span class="val" id="v-vpf"></span><span class="unit">mm</span></div>
+    <div class="note">The print-in-place mechanism from <a href="variable-pitch-coupon.html">variable-pitch-coupon</a>,
+      sized here for the engine: at rest the springs hold the <b>free-screw</b> pitch (self-starting,
+      matched to the flow); aero torque winds the stack screwier toward the <b>turbine</b> pitch and the
+      clock-springs pull back — pitch finds its own equilibrium with load, no control channel. Print the
+      handedness so drag winds it screwier. In twin mode the magnet ring rides the FIXED slice (the one
+      fused to the hub); the variable stack pitches behind it — a rim ring across the moving slices
+      would weld the mechanism shut. <b>The STL stern screw export now contains the full mechanism</b>
+      — the fixed slice, the pitching stack, key/catch travel stops and one printed clock-spring per
+      interface — sized for this flow; the coupon remains the standalone reference. Print the
+      <b>STL release key</b> too: hold the fixed slice, drop the key over the top flights, twist —
+      each interface cracks in turn. The rotor blades are <b>power-state coloured</b>: <b style="color:#40b860">green when that motor
+      generates</b> (unpowered, windmilling), <b style="color:#e04040">red when it consumes</b>.
+      The stern stack still breathes through its pitch travel — the veins glow brighter as they wind
+      toward turbine pitch.</div>
+  </div>
+
+   <div class="grp" id="g-auto"><h2>Wind it for me</h2>
+    <div class="row"><button id="b-auto" class="p" style="flex:1 1 auto">auto-wind both ends</button></div>
+    <div class="note">Crown: turns so full throttle lands ~18% above cruise rpm. Stern: turns so
+      back-EMF at the screw's free rpm is 1.25&times; the pack. Pitch springs: ribbon sized so the
+      built rate matches the flow load — re-run after changing the flow settings.</div>
+  </div>
+
+  <div class="grp"><h2>Optimizer — thrust / mass</h2>
+    <div class="row"><label>Power cap</label><input type="range" id="p-optW" min="5" max="100" step="1"><span class="val" id="v-optW"></span><span class="unit">W</span></div>
+    <div class="row"><button id="opt-run" class="p" style="flex:1 1 auto">start</button><button id="opt-stop">stop</button></div>
+    <div class="note" id="opt-status">Searches the variables that actually trade against thrust — duct/crown/stern &Oslash;,
+      the intake ports, pole count, magnet ring, both windings, cruise rpms, <b>crown shaft power</b>
+      — and hunts <b>warning-free</b> configurations: the component fit audit, the KV, current
+      density, magnet web, generator charge, authority and pitch-spring gates are all <b>errors</b>
+      that disqualify a candidate, softer conditions count as warnings the search minimises, and a
+      cruise draw over the <b>power cap</b> is an error too. The cap is NOT an engine control — it is
+      the total-consumption ceiling the search must respect (your ESC/battery budget); the engine
+      itself is sized by the <b>Crown shaft power</b> slider in Engine interface. It <b>applies a
+      better machine the moment it finds one</b> — the stop button just ends the search. Your
+      packaging geometry —
+      the <b>body length</b>, tail cone length and plenum volume — stays where you set it (they only
+      add mass in the T/W objective). It <b>applies a better machine the moment it finds one</b> —
+      the stop button just ends the search.</div>
+    <div class="note" id="opt-best"></div>
+  </div>
+
+  <div class="grp"><h2>Body &amp; tail — two pieces</h2>
+    <div class="row"><label>Body length</label><input type="range" id="p-bodyl" min="37" max="100" step="1"><span class="val" id="v-bodyl"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Tail cone length</label><input type="range" id="p-taill" min="10" max="40" step="1"><span class="val" id="v-taill"></span><span class="unit">mm</span></div>
+    <div class="row">
+      <button id="b-body" class="p">STL body</button>
+      <button id="b-tail" class="p">STL tail</button>
+    </div>
+    <div class="note"><b>Assembly, fore to aft: primary motor &rarr; primary body &rarr; secondary motor
+      &rarr; tail cone.</b> The <b>primary body</b> carries BOTH stator ledges (crown at the fore end,
+      stern at the aft end) — the formers glue to them. The crown rotor hangs from the fore MR52 on
+      its Ø2 shaft, its 5 fan blades doubling as the spokes from hub to rim; the stern rotor's
+      carrier glues to the screw hub, which rides the aft MR52 in the <b>exhaust cone</b>. The cone
+      twists onto the body's aft rim (spigot + 3 lugs under the helical ledges, twist 60&deg;).
+      Shafts are Ø2 steel, bearings MR52ZZ flanged — bought, not printed. Print body joint-end down,
+      cone exhaust-up — see <b>DESIGN.md &sect;10</b> for the full printability audit (supports,
+      bridges, clearances).</div>
+  </div>
+
+  <div class="grp"><h2>Result</h2>
+    <div id="out"></div>
+    <div id="cmp" style="margin-top:6px"></div>
+    <div id="msg"></div>
+    <div class="row" style="margin-top:9px">
+      <button id="b-imp" class="p">STL main impeller</button>
+      <button id="b-car" class="p">STL crown rotor</button>
+    </div>
+    <div class="row">
+      <button id="b-form" class="p">STL crown former</button>
+      <button id="b-stcar" class="p">STL stern carrier</button>
+    </div>
+    <div class="row">
+      <button id="b-stform" class="p">STL stern former</button>
+      <button id="b-vp" class="p">STL stern screw</button>
+      <button id="b-vpkey" class="p">STL release key</button>
+      <button id="b-coll" class="p">STL shaft collar</button>
+    </div>
+    <div class="row">
+      <button id="b-cmount" class="p" style="display:none">STL crown mount kit</button>
+      <button id="b-smount" class="p" style="display:none">STL stern mount kit</button>
+    </div>
+    <div class="row">
+      <button id="b-reset">reset</button>
+    </div>
+    <div class="note">Every printed part exports from here: <b>body</b> (both stator ledges, fore hub,
+       intake ports, twist-lock ledges, <b>and the wire channels</b>), <b>tail</b> (the exhaust cone
+       with the aft bearing hub + struts), the <b>main impeller</b> — the propeller itself: the
+       shaft hub + 5 fan blades, standalone so you can hold it — and the <b>crown rotor</b> — the
+       complete spinning assembly in one print: rim carrier + shaft hub + those same 5 blades — plus
+       the crown <b>former</b> — the winding detail: one full-depth post per coil with inner
+       retention lips and lead-out slots in BOTH flanges — plus the stern <b>carrier</b> (4 spokes
+        that glue to the screw hub) + <b>former</b>. <b>STL stern screw</b>
+        exports the screw: when self-pitching is on it is the COMPLETE print-in-place mechanism —
+        fixed slice 0, the pitching stack riding the Ø2 shaft, key/catch travel stops in the hub band
+        and one printed clock-spring per interface, exported at its relaxed free-screw pose — and the
+        one-piece fixed screw when self-pitching is off. <b>STL release key</b> exports the cranking
+        tool (flipped plate-down) that cracks the print restraints off the plate. Export orientations
+        are print-ready: the <b>rotors come blades-down</b>, the <b>stern carrier spokes-down with a
+        glue ring</b>, the crown stator ledge is chamfered, and the tail's struts and lug ramps carry
+        their bosses. The <b>main impeller is a
+       flow-matched propeller</b>: each blade is one continuous twisted sector (constant pitch)
+       cut to the mid-radius flow angle atan(v<sub>ax</sub>/(&omega;&middot;r)) + 5&deg;, with its
+       root embedded in the hub so the blades are the spokes to the magnet rim — no seams to
+       delaminate off the bed. In <b>STANDARD
+       brushless</b> mode the printed machines disappear and the two <b>mount kits</b> (ring +
+       struts + motor plate + reference prop) export instead — the props and motors are bought.
+       <b>Wire routing</b>: each phase lead exits its former's lead slot (the kit motor's can,
+       through the plate's lead slot, in COTS mode) and rides the duct wall clear of both rotors,
+       through its own wall slot — three per motor at the phase-lead azimuths — into a <b>printed
+       rail channel</b> on the outer surface, along the rim (crown) or aft wall (stern) to the
+       <b>connector pad</b>. The channels and pads are part
+       of the body STL — no wire runs unsupported. &Oslash;2 steel shafts, MR52ZZ bearings and
+       magnets are bought; steel backing rings are shim stock; printed &Oslash;4.8 collars retain
+       the shafts against the bearing races. The full build sheet — parts, windings, wire routing,
+       glue points, assembly order — is DESIGN.md &sect;11. Supports: only the intake-port bridges
+       and the stern ledge (see DESIGN.md &sect;10).</div>
+  </div>
+</div>
+
+<div id="main"><div id="view"></div><div id="hud">drag orbit &middot; scroll zoom &middot; <button id="b-pause" title="space">pause</button> <b id="hud-arch"></b></div><div id="gauges"></div><div id="console">
+  <div class="thr">
+    <div class="tcol"><label>main rpm</label><input type="range" id="ctl-rpmc" class="vert" min="0" max="40000" step="500" value="20000"><span class="val" id="ctlval-rpmc">20,000</span></div>
+    <div class="tcol"><label>stern rpm</label><input type="range" id="ctl-rpms" class="vert" min="0" max="20000" step="250" value="8000"><span class="val" id="ctlval-rpms">8,000</span></div>
+    <div class="tcol"><label>baffles</label><button id="ctl-baff" title="toggle the wing intake baffles">OPEN</button></div>
+    <div class="tcol"><label>particles</label><button id="ctl-flow" title="toggle the airflow tracer particles">ON</button></div>
+  </div>
+</div></div>
+
+<script type="module" src="/src/kenodyne-motor/main.js"></script>
+</body>
+</html>

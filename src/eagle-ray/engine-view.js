@@ -48,9 +48,11 @@ export function buildEngineParts(spec){
 
     const saved = { ...KP };
     let parts = [];
+    let zCrownRef = 0;
     try {
         for (const k of KEYS) if (mp[k] !== undefined) KP[k] = mp[k];
         const L = computeLayout(KP);
+        zCrownRef = L.zCrownRef || 0;
         parts = buildBody(KP, L).map(p => ({ name: p.name, color: p.color, solids: p.solids }));
     } catch (e){
         parts = [];
@@ -58,20 +60,26 @@ export function buildEngineParts(spec){
         Object.assign(KP, saved);
     }
 
-    // carry it to the belly: the exhaust plane lands on the airframe's own aft face
+    // carry it to the belly: the exhaust plane lands on the airframe's own aft face.
+    // The crown rotor is the one part buildBody emits in PRINT coordinates (its own
+    // base plane at z 0, which sits at assembly z zCrownRef), so it gets that offset
+    // back here — everything else is already in assembly coordinates.
     const m = mkModel(spec);
     const dy = m.ENG.yAxis(), dz = m.ENG.zAft();
-    const out = parts.map(p => ({
-        name: p.name, color: p.color,
-        solids: p.solids.map(s => {
-            const V = Float32Array.from(s.V);
-            for (let i = 0; i < V.length; i += 3){
-                V[i + 1] += dy;
-                V[i + 2] += dz;
-            }
-            return { V, I: Uint32Array.from(s.I) };
-        }),
-    }));
+    const out = parts.map(p => {
+        const dzp = dz + (p.name === 'crown' ? zCrownRef : 0);
+        return {
+            name: p.name, color: p.color,
+            solids: p.solids.map(s => {
+                const V = Float32Array.from(s.V);
+                for (let i = 0; i < V.length; i += 3){
+                    V[i + 1] += dy;
+                    V[i + 2] += dzp;
+                }
+                return { V, I: Uint32Array.from(s.I) };
+            }),
+        };
+    });
     CACHE_SIG = sig; CACHE = out;
     return out;
 }

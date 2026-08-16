@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { TAU, clamp } from '../lib/math.js';
 import { P, ENG, WING, DUCT, HULL } from './model.js';
 import { wingGeom, leStrip } from './geometry/wing.js';
-import { buildBodyPod, buildSled, buildElevons, buildAvionics, elevonBand, elevonRimT, mkModel } from './solids.js';
+import { buildSled, buildElevons, buildFuselageSocket, buildFuselagePod, elevonBand, elevonRimT, mkModel } from './solids.js';
 import { installedComponents } from './components.js';
 import { buildEngineParts } from './engine-view.js';
 import { wireRuns } from './wiring.js';
@@ -155,18 +155,22 @@ function build3D(S){
         const podMat = new THREE.MeshStandardMaterial({ color: 0xd9a066, roughness: 0.55, metalness: 0.1 });
         const sledMat = new THREE.MeshStandardMaterial({ color: 0x8a94a6, roughness: 0.6, metalness: 0.25 });
         try {
-            for (const s of buildBodyPod(spec)) put(group, 'nacelle', new THREE.Mesh(toGeo(s), podMat));
-        for (const s of buildSled(spec)) put(group, 'nacelle', new THREE.Mesh(toGeo(s), sledMat));
+        for (const s of buildSled(spec)){
+                const m = put(group, 'nacelle', new THREE.Mesh(toGeo(s), sledMat));
+                m.userData.pick = 'sled'; m.userData.pickLabel = 'sled';
+            }
+        // the removable center fuselage: the fixed dock (grey) + the swappable pod (orange)
+        for (const s of buildFuselageSocket(spec)){
+                const m = put(group, 'nacelle', new THREE.Mesh(toGeo(s), sledMat));
+                m.userData.pick = 'fuselage-socket'; m.userData.pickLabel = 'fuselage · dock';
+            }
+        for (const s of buildFuselagePod(spec)){
+                const m = put(group, 'nacelle', new THREE.Mesh(toGeo(s), podMat));
+                m.userData.pick = 'fuselage-pod'; m.userData.pickLabel = 'fuselage · pod';
+            }
     } catch (e){
-        console.warn('pod/sled viewport build failed — drawing the rest of the drone without them:', e.message);
+        console.warn('pod/sled/fuselage viewport build failed — drawing the rest of the drone without them:', e.message);
     }
-    // D4 avionics (the visible ones): chin camera, pitot mast, GPS + antenna pods —
-    // same solids the printer gets, so the screen shows exactly where they live.
-    try {
-        const av = buildAvionics({ airframe: { ...P } });
-        const avMat = new THREE.MeshStandardMaterial({ color: 0x2e3748, roughness: 0.55, metalness: 0.2 });
-        for (const s of [...av.camera, ...av.pitot, ...av.gps]) put(group, 'ports', new THREE.Mesh(toGeo(s), avMat));
-    } catch (e){ console.warn('avionics viewport build failed:', e.message); }
 
     // ───────────── THE ENGINE, THE HARDWARE, AND THE HARNESS ─────────────
     // Everything that goes into the craft, drawn where it actually sits: the real
@@ -186,7 +190,11 @@ function build3D(S){
             for (const p of buildEngineParts(spec)){
                 const mat = new THREE.MeshStandardMaterial({
                     color: p.color != null ? p.color : 0x9fd6ff, roughness: 0.45, metalness: 0.35 });
-                for (const s of p.solids) put(group, 'engine', new THREE.Mesh(toGeo2(s), mat));
+                for (const s of p.solids){
+                    const m = put(group, 'engine', new THREE.Mesh(toGeo2(s), mat));
+                    m.userData.pick = 'engine:' + p.name;
+                    m.userData.pickLabel = 'engine · ' + p.name;
+                }
             }
         } catch (e){ console.warn('engine viewport build failed:', e.message); }
         try {
@@ -195,7 +203,11 @@ function build3D(S){
             for (const c of installedComponents(spec)){
                 const col = COL[c.kind] != null ? COL[c.kind] : 0x8a8fa0;
                 const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.6, metalness: 0.15 });
-                for (const s of c.solids) put(group, 'avionics', new THREE.Mesh(toGeo2(s), mat));
+                for (const s of c.solids){
+                    const m = put(group, 'avionics', new THREE.Mesh(toGeo2(s), mat));
+                    m.userData.pick = 'component:' + c.kind;
+                    m.userData.pickLabel = 'component · ' + c.kind;
+                }
             }
         } catch (e){ console.warn('component viewport build failed:', e.message); }
         try {

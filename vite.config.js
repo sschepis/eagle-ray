@@ -11,6 +11,8 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, 'index.html'),
         kenodyne: resolve(__dirname, 'kenodyne.html'),
+        kenodyneMotor: resolve(__dirname, 'kenodyne-motor.html'),
+        drone: resolve(__dirname, 'drone.html'),
       },
     },
     target: 'es2020',

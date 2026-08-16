@@ -3,18 +3,18 @@
 //
 // These are not print parts: they are the bought items (battery, ESC, FC, RX,
 // twelve servos, camera, GPS, motor cans) drawn where the bays actually put
-// them. Every position comes from the SAME statement the printed bay is built
-// from — servoArmPivotY/bellcrankLayout for the flap servos, elevonServos'
-// tray line for the elevons, batteryBay's solved z for the pack — so the
-// viewport cannot show hardware anywhere the printer did not make room for it.
-// The mass rollup reads the same list, which is why a component that moves in
-// the picture also moves the CG.
+// them. Every position comes from the SAME statement the printed part is built
+// from — the fuselage bay for the pack/boxes, servoArmPivotY/bellcrankLayout for
+// the flap servos, elevonServos' tray line for the elevons — so the viewport
+// cannot show hardware anywhere the printer did not make room for it. The mass
+// rollup reads the same list, which is why a component that moves in the picture
+// also moves the CG.
 // ─────────────────────────────────────────────────────────────────────────────
 import { box, revolveZ, transXY } from '../lib/solid.js';
 import { battery, esc, actuator, camera, flightController } from '../core/registries.js';
 import {
     mkModel, chamberFootprints, servoArmPivotY, bellcrankLayout, SERVO_TRAY,
-    elevonBand, elevonRimT, elevonHingeY, floorHalf, bodyPodProfile, podRadiusAt, rotX,
+    elevonBand, elevonRimT, elevonHingeY, rotX, resolveFuselagePackage, fuselageBay,
 } from './solids.js';
 
 const D = (o, i, dflt) => (o && o.dimsMm && o.dimsMm[i] != null) ? o.dimsMm[i] : dflt;
@@ -27,54 +27,58 @@ export function installedComponents(spec){
     const m = mkModel(spec);
     const { P, WING, ENG } = m;
     const S2 = P.span/2;
+    const pkg = resolveFuselagePackage(spec);
+    const b = fuselageBay(m, pkg);
     const out = [];
     const add = (name, kind, massG, solids) => out.push({ name, kind, massG, solids });
 
-    // ── battery pack: the bay's own tray line, at the CG-solved station ──
+    // ── battery pack(s): the pod's own trays, at the CG-solved station ──
     {
-        const pack = battery(P.batterySel || 'B3S1300');
-        const L = D(pack, 0, 72), W = D(pack, 1, 35), H = D(pack, 2, 18);
-        const pr = bodyPodProfile(m);
-        const zC = P.batteryZ ?? (pr.zN + pr.zT)/2;
-        const yB = pr.axisY - H/2 - 1.5;
-        add(pack ? pack.name : 'battery', 'battery', (pack && pack.massG) || 110,
-            [box(-W/2, W/2, yB, yB + H, zC - L/2, zC + L/2)]);
+        const batZ = P.batteryZ ?? (b.z0 + b.z1)/2;
+        let totalL = 0;
+        for (const id of pkg.batteries){ const p = battery(id); totalL += p ? p.dimsMm[0] : 72; }
+        let zRun = batZ - totalL/2;
+        for (const id of pkg.batteries){
+            const pack = battery(id);
+            const L = D(pack, 0, 72), W = D(pack, 1, 35), H = D(pack, 2, 18);
+            const zC = zRun + L/2; zRun += L + 2;
+            const yB = b.axisY - H/2;                     // centred on the pod axis
+            add(pack ? pack.name : 'battery', 'battery', (pack && pack.massG) || 110,
+                [box(-W/2, W/2, yB, yB + H, zC - L/2, zC + L/2)]);
+        }
     }
-    // ── ESC on the floor plate under the cooling tap ──
+    // ── ESC on the pod's forward shelf ──
     {
-        const e = esc(P.escSel || 'ESC20');
+        const e = esc(pkg.escSel || 'ESC20');
         const L = D(e, 0, 24), W = D(e, 1, 14), H = D(e, 2, 5);
-        const ax = 0.26, tE = 0.42;
-        const zE = WING.zLE(ax) - WING.chord(ax)*tE;
-        const yB = WING.gull(ax) + floorHalf(m, ax, tE) - H - 1;
+        const zE = b.z0 + 0.66*(b.z1 - b.z0);
+        const yB = b.axisY - H/2;
         add(e ? e.name : 'ESC', 'esc', (e && e.massG) || 8,
-            [box(S2*ax - W/2, S2*ax + W/2, yB, yB + H, zE - L/2, zE + L/2)]);
+            [box(-W/2, W/2, yB, yB + H, zE - L/2, zE + L/2)]);
     }
-    // ── FC stack + receiver on the damped shelf ──
+    // ── FC stack + receiver on the damped shelf, aft of the pack ──
     {
         const fc = flightController('FC20');
         const L = D(fc, 0, 30), W = D(fc, 1, 30), H = D(fc, 2, 7);
-        const ax = 0.30, tF = 0.58;
-        const zF = WING.zLE(ax) - WING.chord(ax)*tF;
-        const yB = WING.gull(ax) + floorHalf(m, ax, tF) + 1.2 + 4;   // on the TPU posts
+        const zF = b.z0 + 0.34*(b.z1 - b.z0);
+        const yB = b.axisY + 6.2;                         // on the TPU posts above the shelf
         add(fc ? fc.name : 'FC', 'fc', (fc && fc.massG) || 6,
-            [box(S2*ax - W/2, S2*ax + W/2, yB, yB + H, zF - L/2, zF + L/2)]);
+            [box(-W/2, W/2, yB, yB + H, zF - L/2, zF + L/2)]);
         add('RX', 'rx', 3,
-            [box(S2*ax - 9, S2*ax + 9, yB + H + 1, yB + H + 4, zF + L/2 + 2, zF + L/2 + 16)]);
+            [box(-9, 9, yB + H + 1, yB + H + 4, zF + L/2 + 2, zF + L/2 + 16)]);
     }
-    // ── the twelve servos: 8 flap, 2 elevon, 2 vane ──
+    // ── the twelve servos: 8 flap, 2 elevon, 2 vane (wing/boom mounted) ──
     {
         const sv = actuator('SV_HK5330');
         const L = D(sv, 0, 23), W = D(sv, 1, 12.4), H = D(sv, 2, 21);
         for (const st of chamberFootprints(m)){
             const ax = (st.ax0 + st.ax1)/2;
-            const x = st.sgn > 0 ? S2*ax : S2*ax;               // both wings drawn by the mirror below
+            const x = S2*ax;
             const zS = WING.zLE(ax) - WING.chord(ax)*SERVO_TRAY.tS;
             const yPiv = servoArmPivotY(m, ax);
             const yBot = yPiv - 1.5 - W;                         // can body under the spline
-            const sgnY = st.sgn;
             const bodyBox = box(x - L/2, x + L/2, yBot, yBot + W, zS - H/2, zS + H/2);
-            const sol = sgnY > 0 ? bodyBox : mirrorAboutGull(bodyBox, m, ax);
+            const sol = st.sgn > 0 ? bodyBox : mirrorAboutGull(bodyBox, m, ax);
             for (const sx of [1, -1]) add('SV_HK5330 flap ' + st.ductId0, 'servo', (sv && sv.massG) || 5.4,
                 [sx > 0 ? sol : mirrorX(sol)]);
         }
@@ -96,24 +100,20 @@ export function installedComponents(spec){
             add('SV_ES9051 vane', 'servo', (es && es.massG) || 2.5,
                 [box(cx - eL/2, cx + eL/2, yT0 + 2, yT0 + 2 + eH, zT0 - eW/2, zT0 + eW/2)]);
     }
-    // ── camera module in the chin mount ──
+    // ── camera module in the pod-nose chin mount ──
     {
         const cam = camera('CAM_NANO');
         const L = D(cam, 0, 19), W = D(cam, 1, 19), H = D(cam, 2, 18);
-        const pr = bodyPodProfile(m);
         const tilt = (P.camTilt || 0)*Math.PI/180;
-        const zC = pr.zN + 6, yC = pr.axisY - podRadiusAt(pr, pr.zN) - 2 - H/2;
-        const b = box(-W/2, W/2, yC - H/2, yC + H/2, zC - L/2, zC + L/2);
-        transXY(b, 0, -yC, -zC); rotX(b, tilt); transXY(b, 0, yC, zC);
-        add(cam ? cam.name : 'camera', 'camera', (cam && cam.massG) || 12, [b]);
+        const zC = b.z1 - L/2 - 2, yC = b.axisY - b.rMax + 8 + H/2 - 2;
+        const cb = box(-W/2, W/2, yC - H/2, yC + H/2, zC - L/2, zC + L/2);
+        transXY(cb, 0, -yC, -zC); rotX(cb, tilt); transXY(cb, 0, yC, zC);
+        add(cam ? cam.name : 'camera', 'camera', (cam && cam.massG) || 12, [cb]);
     }
-    // ── GPS/compass puck on the upper skin ──
+    // ── GPS/compass puck on the pod's crown ──
     {
-        const ax = 0.10, t = 0.10;
-        const yS = WING.gull(ax) + WING.skinOff(ax, t) + 0.5;
-        const z = WING.zLE(ax) - WING.chord(ax)*t;
         const puck = revolveZ([[0, 0], [11, 0], [11, 4], [0, 4]], 24);
-        transXY(puck, S2*ax, yS, z);
+        transXY(puck, 0, b.axisY + b.rMax - 1, b.z0 + 0.78*(b.z1 - b.z0));
         add('GPS/compass', 'gps', 9, [puck]);
     }
     return out;

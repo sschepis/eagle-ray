@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Variable-pitch screw — mechanism coupon</title>
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.157.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.157.0/examples/jsm/" } }
+</script>
+<style>
+:root { --bg:#0d0d1a; --pan:#14141f; --bord:#2a2a3d; --ink:#e8e8f0; --dim:#8a8aa0;
+        --accent:#59c7ff; --green:#5ad46a; --warn:#ffb347; --red:#ff5445; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink);
+       font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace; display:flex; height:100vh; overflow:hidden; }
+#side { width:352px; flex:0 0 352px; background:var(--pan); border-right:1px solid var(--bord);
+        overflow-y:auto; padding:12px; }
+#main { flex:1; position:relative; }
+#view { position:absolute; inset:0; }
+#view canvas { display:block; }
+h1 { font-size:14px; margin:0 0 2px; letter-spacing:.02em; }
+.sub { color:var(--dim); font-size:11px; margin-bottom:12px; }
+.grp { border-top:1px solid var(--bord); margin-top:10px; padding-top:8px; }
+.grp h2 { font-size:10px; text-transform:uppercase; letter-spacing:.09em; color:var(--dim); margin:0 0 6px; font-weight:600; }
+.row { display:flex; align-items:center; gap:8px; margin:3px 0; }
+.row label { flex:1 1 auto; font-size:11px; color:var(--ink); }
+.row input[type=range] { flex:0 0 108px; accent-color:var(--accent); }
+.row .val { flex:0 0 46px; text-align:right; font-size:11px; color:var(--accent); font-variant-numeric:tabular-nums; }
+.row .unit { flex:0 0 26px; font-size:10px; color:var(--dim); }
+#out .r, #layers .r { display:flex; justify-content:space-between; gap:8px; font-size:11px; margin:2px 0; }
+#out .r b, #layers .r b { font-variant-numeric:tabular-nums; }
+.note { font-size:10.5px; color:var(--dim); line-height:1.5; margin-top:6px; }
+button { background:#1e1e2e; color:var(--ink); border:1px solid var(--bord); border-radius:3px;
+         padding:5px 10px; font:inherit; font-size:11px; cursor:pointer; }
+button:hover { border-color:var(--accent); }
+button.p { background:var(--accent); color:#08131c; border-color:var(--accent); font-weight:600; }
+button.on { border-color:var(--accent); color:var(--accent); }
+.seg { display:flex; gap:5px; margin:2px 0 4px; }
+.seg button { flex:1 1 0; padding:5px 4px; line-height:1.25; }
+#msg { font-size:10.5px; margin-top:8px; line-height:1.5; }
+#msg .f { color:var(--red); }
+#msg .p { color:var(--green); }
+#msg .w { color:var(--warn); }
+#recipe { font-size:9.5px; line-height:1.45; color:var(--dim); background:#101019;
+          border:1px solid var(--bord); border-radius:3px; padding:7px 8px; margin:6px 0 0;
+          white-space:pre-wrap; max-height:none; }
+#hud { position:absolute; left:12px; top:12px; font-size:11px; color:var(--dim);
+       background:rgba(13,13,26,.82); padding:6px 9px; border:1px solid var(--bord); border-radius:3px; }
+</style>
+</head>
+<body>
+<div id="side">
+  <h1>Variable-pitch screw</h1>
+  <div class="sub">print-in-place mechanism coupon</div>
+
+  <div class="grp"><h2>Flight construction</h2>
+    <div class="seg">
+      <button id="m-1">full-thickness<br>no supports</button>
+      <button id="m-0">thin vane<br>+ our posts</button>
+    </div>
+    <div class="note" id="m-note"></div>
+  </div>
+
+  <div class="grp"><h2>Screw</h2>
+    <div class="row"><label>Nominal pitch</label><input type="range" id="p-pitch" min="20" max="160" step="1"><span class="val" id="v-pitch"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Tip &#8960;</label><input type="range" id="p-tip" min="16" max="60" step="1"><span class="val" id="v-tip"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Hub &#8960;</label><input type="range" id="p-hub" min="11" max="26" step="0.5"><span class="val" id="v-hub"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Shaft &#8960;</label><input type="range" id="p-bore" min="1" max="8" step="0.1"><span class="val" id="v-bore"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Flights</label><input type="range" id="p-nf" min="2" max="9" step="1"><span class="val" id="v-nf"></span><span class="unit"></span></div>
+    <div class="row"><label>Blade pitch</label><input type="range" id="p-bpitch" min="0" max="35" step="1"><span class="val" id="v-bpitch"></span><span class="unit">&deg;</span></div>
+    <div class="note">Angle of the flight itself, measured at the tip. 0&deg; is the flat washer segment
+      this coupon started with. The ramp must fit inside one slice, so blade pitch is bought with
+      <b>slice thickness</b> &mdash; full-thickness mode pays by thinning the flight.</div>
+  </div>
+
+  <div class="grp"><h2>Slicing</h2>
+    <div class="row"><label>Slices</label><input type="range" id="p-n" min="2" max="12" step="1"><span class="val" id="v-n"></span><span class="unit"></span></div>
+    <div class="row"><label>Slice thickness</label><input type="range" id="p-t" min="1" max="8" step="0.05"><span class="val" id="v-t"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Interface gap</label><input type="range" id="p-gap" min="0.15" max="0.7" step="0.01"><span class="val" id="v-gap"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Travel</label><input type="range" id="p-trav" min="10" max="300" step="5"><span class="val" id="v-trav"></span><span class="unit">%</span></div>
+    <div class="note">Past ~100% the loose stop crosses flat: the screw unwinds through zero and
+      re-screws <b>left-handed</b>. The sector widens automatically so the flight survives the tight
+      stop — watch the flights-merge and stop-collision checks.</div>
+    <div class="row"><label>Vane thickness</label><input type="range" id="p-vane" min="0.6" max="3" step="0.1"><span class="val" id="v-vane"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Posts per pair</label><input type="range" id="p-posts" min="0" max="2" step="1"><span class="val" id="v-posts"></span><span class="unit"></span></div>
+  </div>
+
+  <div class="grp"><h2>Printer</h2>
+    <div class="row"><label>Layer height</label><input type="range" id="p-layer" min="0.08" max="0.28" step="0.02"><span class="val" id="v-layer"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Nozzle / line</label><input type="range" id="p-noz" min="0.2" max="0.8" step="0.05"><span class="val" id="v-noz"></span><span class="unit">mm</span></div>
+    <div id="layers"></div>
+    <div class="row" style="margin-top:6px"><button id="b-snap">snap gap + thickness to layers</button></div>
+    <div class="row"><button id="b-opt" class="p" style="flex:1 1 auto">optimize for printing</button></div>
+    <div class="note">Optimize keeps your intent (pitch, size, flights, springs) and walks the print
+      knobs until every check clears: layer-snapped gap and slices, support-free wedge, hub sized for
+      its bands, spring ribbon sized to survive full wind — Travel is trimmed only as a last resort.</div>
+  </div>
+
+  <div class="grp"><h2>Exercise it</h2>
+    <div class="row"><label>Twist</label><input type="range" id="p-tw" min="0" max="100" step="1"><span class="val" id="v-tw"></span><span class="unit">%</span></div>
+    <div class="row" style="margin-top:4px"><button id="b-hub" style="flex:1 1 auto">hub x-ray: OFF</button></div>
+    <div class="note">Drag this to sweep the mechanism through its travel. The printed part does not
+      change &mdash; only the angle each slice sits at. <b>Export always writes the mid-travel pose</b>,
+      which is where the stops are centred &mdash; unless hub springs are on, when the export pose
+      moves to the least-screwy stop, where the springs are relaxed. <b>Hub x-ray</b> ghosts the body and flights so you can
+      watch each key (coloured by its slice) ride the void between the two catches hanging from the
+      slice above.</div>
+  </div>
+
+  <div class="grp"><h2>Release key</h2>
+    <div class="seg">
+      <button id="k-show">show key</button>
+      <button id="b-key" class="p">STL key</button>
+    </div>
+    <div class="row"><label>Key clearance</label><input type="range" id="p-kclr" min="0.2" max="0.6" step="0.01"><span class="val" id="v-kclr"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Wing length</label><input type="range" id="p-kwing" min="0" max="45" step="1"><span class="val" id="v-kwing"></span><span class="unit">mm</span></div>
+    <div class="note">A separate cranking tool that breaks the print restraints without touching the
+      mechanism. Hold the base disc; the key drops over the <b>top</b> slice — its fingers fill the
+      gaps between flights and bear on the flight edges in-plane, the vane's stiff direction. Twist:
+      the top interface cracks first, the freed slice swings to its stop, and the stops carry the
+      torque to the next interface down — one key frees the whole stack. Exports pre-flipped,
+      plate-face down, no supports.</div>
+  </div>
+
+  <div class="grp"><h2>Return springs &mdash; in the hub</h2>
+    <div class="seg">
+      <button id="s-show">enable + show</button>
+    </div>
+    <div class="row"><label>Ribbon thickness</label><input type="range" id="p-sprt" min="0.4" max="1.4" step="0.05"><span class="val" id="v-sprt"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Ribbon height</label><input type="range" id="p-sprf" min="0.4" max="2.4" step="0.1"><span class="val" id="v-sprf"></span><span class="unit">mm</span></div>
+    <div class="row"><label>Band width</label><input type="range" id="p-sprb" min="1.6" max="5" step="0.1"><span class="val" id="v-sprb"></span><span class="unit">mm</span></div>
+    <div class="note">One clock-spring per interface, <b>printed in place</b> in its own hub band
+      between the bore and the stop band — identical rates are what make the lobes share the twist
+      equally, so the angles stay consistent as the screw opens and closes. Each spring is a one-wrap
+      arc ribbon floating on the usual 2-layer air gap (fully supported by the ring below it),
+      anchored down to its slice at one end and up into the recessed ceiling of the slice above at
+      the other. A printed spring is relaxed at the printed pose, so with springs on the part prints
+      and exports at its <b>least screwy</b> stop — that is the rest state, and every degree screwier
+      winds all the springs together. Costs hub room: watch the stop-band and capacity checks.</div>
+  </div>
+
+  <div class="grp"><h2>Result</h2>
+    <div id="out"></div>
+    <div id="msg"></div>
+    <div class="row" style="margin-top:9px">
+      <button id="b-stl" class="p">STL coupon</button>
+      <button id="b-copy">copy recipe</button>
+      <button id="b-reset">reset</button>
+    </div>
+  </div>
+
+  <div class="grp"><h2>Print recipe</h2>
+    <pre id="recipe"></pre>
+  </div>
+</div>
+
+<div id="main"><div id="view"></div><div id="hud">drag orbit &middot; scroll zoom</div></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const TAU = Math.PI*2;
+const clamp = (v,a,b)=>v<a?a:v>b?b:v;
+const DEG = 180/Math.PI;
+
+// ───────────── geometry kernel ─────────────
+// Same conventions as the main generator: solids are {V,I}, winding outward-positive.
+function solidVolume(s){
+    const V = s.V, I = s.I; let v = 0;
+    for (let t = 0; t < I.length; t += 3){
+        const a = I[t]*3, b = I[t+1]*3, c = I[t+2]*3;
+        v += (V[a]*(V[b+1]*V[c+2] - V[c+1]*V[b+2])
+            - V[a+1]*(V[b]*V[c+2] - V[c]*V[b+2])
+            + V[a+2]*(V[b]*V[c+1] - V[c]*V[b+1]))/6;
+    }
+    return v;
+}
+function fixWinding(s){
+    if (solidVolume(s) < 0) for (let t = 0; t < s.I.length; t += 3){
+        const x = s.I[t+1]; s.I[t+1] = s.I[t+2]; s.I[t+2] = x;
+    }
+    return s;
+}
+// Every directed edge must appear exactly once with its opposite present. This is the check that
+// caught the intake-rib caps in the main file, so the coupon carries it from the start.
+function openEdges(s){
+    const m = new Map(), I = s.I;
+    for (let t = 0; t < I.length; t += 3){
+        const a = I[t], b = I[t+1], c = I[t+2];
+        for (const [x, y] of [[a,b],[b,c],[c,a]]){
+            const k = x + '_' + y, rk = y + '_' + x;
+            if (m.get(rk)) m.set(rk, m.get(rk) - 1); else m.set(k, (m.get(k) || 0) + 1);
+        }
+    }
+    let o = 0; for (const v of m.values()) o += v;
+    return o;
+}
+// Annular sector prism: r0..r1, z0..z1, a0..a1. The cross-section corners run counter-clockwise in
+// the (r,z) plane and the two end caps oppose the side walls — get that backwards and you get a
+// closed-looking shell with unmatched edges that a slicer drops.
+// `slope` (optional, mm of rise per radian) shears the prism in z as it sweeps: z0/z1 are the values
+// at a0 and the cross-section climbs from there, which turns a flat washer segment into a helicoid
+// patch. Topology is untouched, so the caps and the winding fix still hold.
+function sector(r0, r1, z0, z1, a0, a1, segs, slope){
+    const M = Math.max(2, segs || Math.ceil(Math.abs(a1 - a0)/(TAU/64)) + 2);
+    const V = [], I = [], sl = slope || 0;
+    const corner = [[r0,z0],[r1,z0],[r1,z1],[r0,z1]];
+    for (let j = 0; j <= M; j++){
+        const a = a0 + (a1 - a0)*j/M, c = Math.cos(a), s = Math.sin(a), dz = sl*(a - a0);
+        for (const [r, z] of corner) V.push(r*c, r*s, z + dz);
+    }
+    for (let j = 0; j < M; j++){
+        const b = j*4, d = (j + 1)*4;
+        for (let k = 0; k < 4; k++){
+            const k2 = (k + 1)%4;
+            I.push(b + k, d + k, d + k2, b + k, d + k2, b + k2);
+        }
+    }
+    const e = M*4;
+    I.push(0, 1, 2, 0, 2, 3);
+    I.push(e, e + 2, e + 1, e, e + 3, e + 2);
+    return fixWinding({ V: new Float32Array(V), I: new Uint32Array(I) });
+}
+const ring = (r0, r1, z0, z1, segs) => sector(r0, r1, z0, z1, 0, TAU, segs || 72);
+function rotZ(s, ang){
+    const c = Math.cos(ang), sn = Math.sin(ang);
+    for (let i = 0; i < s.V.length; i += 3){
+        const x = s.V[i], y = s.V[i+1];
+        s.V[i] = x*c - y*sn; s.V[i+1] = x*sn + y*c;
+    }
+    return s;
+}
+
+// ───────────── parameters ─────────────
+const P = {
+    pitch: 40, tipD: 50, hubD: 15, boreD: 3.2, nf: 2, bpitch: 0,
+    n: 6, t: 3, gap: 0.4, trav: 60, vane: 1.0, posts: 1, tw: 50,
+    layer: 0.2, noz: 0.4,
+    keyShow: 0, keyClr: 0.35, keyWing: 25,
+    spr: 0, sprT: 0.6, sprF: 1.2, sprB: 3.0,
+    hub: 0,
+    // 1 = flight fills the slice (support-free)   0 = thin vane + sacrificial posts
+    // Default is 0 here: at 40 mm pitch the step is 30.6 deg, so a full-thickness flight on a
+    // 50 mm tip would bridge a 13.4 mm leading wedge — well past the 5.5 mm droop limit.
+    mode: 0,
+};
+const DEF = JSON.parse(JSON.stringify(P));
+
+// ───────────── the mechanism ─────────────
+// Slicing a helicoid into discs turns it into a staircase: each slice carries a FLAT sector of the
+// flight, and the helix lives entirely in the angular offset between slices. That is the mechanism —
+// change the offsets and you change the pitch, with no part deforming.
+//
+// The overlap rule sets the range. Adjacent sectors must still meet after re-twisting, so the step
+// angle can grow at most to the sector's own angular width w. Build the sector at w = 2 x the
+// nominal step and the pitch can be halved before a gap opens; slice count does not enter, because
+// finer slices rotate less but there are proportionally more of them.
+//
+// ── SUPPORTS. The first cut of this coupon floated each 1.6 mm flight at mid-slice height, so every
+// flight hung 1.9 mm over air across a 10 mm cantilever and the slicer packed the interfaces solid —
+// which is exactly the failure that locks a print-in-place part. Mode 1 removes the reason for any
+// support: the flight fills the whole slice thickness, so the only air under it is the interface gap
+// itself (2 layers) and one leading wedge that bridges off same-layer material. Nothing in the part
+// hangs over more than that, so slicer support goes OFF.
+//
+// ── STOPS. They also had to move. Keys and catches used to sit at r = hub+0.6..hub+2.4, i.e. inside
+// the flight band, so at mid-travel a catch tab occupied the same space as the flight below it and
+// welded the pair shut. They now live in a dedicated annular STOP BAND inside the hub, built with a
+// raised underside so each slice carries a continuous annular void: the key from the slice below
+// rides in that void between two catches hanging from its ceiling. Purely additive, no booleans, and
+// the void ceiling is a 2 mm annular bridge anchored on both radial edges, so it needs no support.
+function derive(){
+    const D = {};
+    D.dz = P.t + P.gap;                       // axial advance per slice
+    D.stepNom = TAU*D.dz/P.pitch;             // nominal angular step between slices
+    D.travel = D.stepNom*P.trav/100;          // +/- this much per interface, as asked for
+    D.Lz = P.n*P.t + (P.n - 1)*P.gap;
+    D.wrapNom = (P.n - 1)*D.stepNom*DEG;
+    D.rTip = P.tipD/2; D.rHub = P.hubD/2; D.rBore = P.boreD/2;
+    D.postR = D.rBore + 0.55;                 // printed shaft the slices ride on
+    D.rIn = D.postR + P.gap;                  // free-running bore
+    D.clr = Math.max(0.2, P.layer);           // running clearance inside the stop pocket
+    // Void depth scales with the slice instead of sitting at its 3-layer minimum: engagement is
+    // gap + voidH - 2·clr, and shallow engagement is how stops die — the key rides over the catch.
+    // Snapped to whole layers, capped so the ceiling keeps its 3 layers.
+    D.voidH = Math.round(clamp(Math.max(0.6, 3*P.layer, 0.4*P.t), 0.6, Math.max(0.6, P.t - 3*P.layer))/P.layer)*P.layer;
+    D.ceilH = P.t - D.voidH;                  // what is left as the void's ceiling
+    if (P.spr){    // a dedicated SPRING BAND sits between the bore ring and the stop band
+        D.rq0 = D.rIn + 0.8; D.rq1 = D.rq0 + P.sprB; D.qmid = (D.rq0 + D.rq1)/2;
+        D.rs0 = D.rq1 + 0.5;
+    } else D.rs0 = D.rIn + 1.2;               // stop band, entirely inside the hub
+    D.rs1 = Math.max(D.rs0 + 0.9, D.rHub - 1.0);
+    D.rk0 = D.rs0 + D.clr; D.rk1 = D.rs1 - D.clr;   // key/catch radii
+    D.kArc = Math.max(1.2, 3*P.noz, Math.min(2.4, 0.35*D.rk1));   // tab arc: min 3 extrusions, wider when the band has room
+    D.kW = D.kArc/Math.max(1, D.rk1);         // ... as an angle. (No TAU here: theta = s/r.)
+    // Catch offset. Contact happens when the two tab EDGES meet, i.e. at half - kW, so the full tab
+    // width has to be in here or the stops bite early. The extra term is a PRINT clearance — half a
+    // layer of arc, ~1 deg of slop. Using the interface gap here spent 58% of the travel budget and
+    // let the tight stop sit past the point where the flight tears open.
+    D.half = D.travel + D.kW + Math.max(0.1, P.layer/2)/Math.max(1, D.rk1);
+    // ...and the range is read back off the STOPS, not off the requested travel, so the readout and
+    // the continuity check can never describe a part other than the one being printed.
+    D.swing = Math.max(0, D.half - D.kW);     // physical swing per interface, each way
+    D.stepMin = D.stepNom - D.swing;          // may cross ZERO: the screw reverses handedness
+    D.stepMax = D.stepNom + D.swing;
+    // Sector width. The old rule was a fixed 2x nominal (pitch can halve); reversal needs more:
+    // the flight must survive the TIGHT stop, so w tracks stepMax plus 1 mm of tip overlap. The
+    // negative side is never binding (|stepMin| < stepMax whenever nominal pitch is positive).
+    // Capped so flights keep a root gap between them — that gap is where the key fingers live.
+    D.wMax = TAU/P.nf - 2.0/D.rHub;
+    D.w = Math.min(Math.max(2*D.stepNom, D.stepMax + 1.0/D.rTip), Math.max(0.05, D.wMax));
+    D.pMin = D.stepMax > 1e-6 ? TAU*D.dz/D.stepMax : Infinity;
+    D.pMax = D.stepMin > 1e-6 ? TAU*D.dz/D.stepMin : Infinity;
+    D.rev = D.stepMin < -1e-6;                // loose stop is past flat: left-handed
+    D.pRev = D.rev ? TAU*D.dz/(-D.stepMin) : Infinity;
+    // ── IN-HUB RETURN SPRINGS. One clock-spring arc per interface. A printed-in spring is relaxed
+    // at the PRINTED pose, so the print/export pose moves to the least-screwy stop (+ one extrusion
+    // of air at the stop faces) — rest = least screwy, winding screwier tensions every interface
+    // equally, and equal rates in series are what keep the lobe angles consistent.
+    if (P.spr){
+        D.fh = Math.max(3*P.layer, Math.round(P.sprF/P.layer)*P.layer);       // ribbon height, whole layers
+        D.voidS = Math.ceil((D.fh + D.clr)/P.layer - 1e-6)*P.layer;           // recess in the slice above
+        D.ceilS = P.t - D.voidS;
+        D.abw = Math.max(1.5, 4*P.noz)/D.qmid;                                // anchor block arc
+        // sweep: as much arc as the anchors + full relative travel leave free
+        D.sweep = clamp(TAU - 2*D.abw - 2*D.swing - 0.15, 2.5, 5.24);
+        D.sArc = D.sweep*D.qmid;
+        D.pPrint = D.stepMin + 0.42/D.rk1;                                    // printed pose
+        D.thMax = 60*D.sArc/(3500*P.sprT);                                    // elastic capacity, rad (PLA, 30 MPa)
+        D.kSpr = 3500*(D.fh*P.sprT*P.sprT*P.sprT/12)/D.sArc;                  // N·mm/rad per interface
+        D.breathe = D.qmid*2*D.swing/D.sweep + 0.25;                          // radial squirm at full wind
+    }
+    D.nSt = 2;                                // stop stations per interface, 180 deg apart
+    D.eng = P.gap + D.voidH - 2*D.clr;        // key/catch engagement in z
+    // ── BLADE PITCH. Up to here every flight sector was a flat washer segment: the helix lived only
+    // in the angular offsets between slices, so each blade met the flow edge-on. Blade pitch makes
+    // each sector a helicoid patch instead — z climbs linearly with angle, so the blade is itself
+    // inclined and the staircase gets ramped over.
+    //
+    // What it costs. The ramp has to stay INSIDE the slice's own z band. Let it out of that band and
+    // the blade reaches across the interface gap and welds to the disc above or below — the same
+    // failure that moved the stop band inside the hub. So the rise across one sector is capped at the
+    // slice thickness minus the blade thickness that has to survive, and the envelope is centred in
+    // the slice. Read the trade off the coupon: blade pitch is bought with slice thickness, and
+    // thicker slices mean a coarser staircase. Stay inside the band and the blade-to-blade gap can
+    // only come out LARGER than the interface gap, so nothing else in the part has to move.
+    const vaneReq = clamp(P.vane, 2*P.layer, P.t - 2*P.layer);
+    D.bAsk = Math.tan(clamp(P.bpitch, 0, 80)/DEG)*D.rTip;    // requested rise per radian
+    // mode 1 keeps enough blade that its thickness NORMAL to the ramp stays >= 2 extrusions —
+    // capping the ramp instead of letting the blade thin into a single printed wall
+    D.bMinT = P.mode ? Math.max(2*P.layer, 0.4, 2*P.noz*Math.hypot(1, D.bAsk/D.rTip)) : vaneReq;
+    D.bSlope = Math.min(D.bAsk, Math.max(0, P.t - D.bMinT)/D.w);
+    D.bRise = D.bSlope*D.w;                   // rise across one sector
+    D.bGot = Math.atan(D.bSlope/D.rTip)*DEG;  // delivered angle at the tip
+    D.bHub = Math.atan(D.bSlope/Math.max(0.1, D.rHub))*DEG;  // ...at the root, always steeper
+    D.vaneZ = P.mode ? P.t - D.bRise : vaneReq;
+    D.bEnv = D.vaneZ + D.bRise;               // vertical envelope of the ramped blade
+    D.bSep = D.dz - D.vaneZ - D.bSlope*D.stepMax;   // blade-to-blade gap at the tight stop
+    D.bNorm = D.vaneZ*Math.cos(Math.atan(D.bSlope/D.rTip));  // thickness normal to the ramp, at tip
+    D.postH = D.dz - D.vaneZ - D.bRise/2;
+    D.lead = D.rTip*D.stepNom;                // unsupported leading wedge, arc at the tip
+    return D;
+}
+
+// One slice, built at z0, with its flight sectors at angular offset `off`.
+function slice(D, i, off, offUp){
+    const out = [];
+    const z0 = i*D.dz, z1 = z0 + P.t;
+    // slice 0 is fused to the shaft — it is the fixed end you twist against
+    const rIn = i === 0 ? D.postR - 0.2 : D.rIn;
+    if (P.spr){
+        out.push([ring(rIn, D.rq0, z0, z1, 64), 'ring']);
+        // spring band: recessed underside (the ribbon below lives in the recess), solid on slice 0
+        out.push([ring(D.rq0, D.rq1, i === 0 ? z0 : z0 + D.voidS, z1, 64), 'ring']);
+        out.push([ring(D.rq1, D.rs0, z0, z1, 64), 'ring']);
+    } else out.push([ring(rIn, D.rs0, z0, z1, 64), 'ring']);
+    // stop band: solid on slice 0 (no key below it), raised-underside elsewhere
+    out.push([ring(D.rs0, D.rs1, i === 0 ? z0 : z0 + D.voidH, z1, 64), 'band']);
+    out.push([ring(D.rs1, D.rHub, z0, z1, 64), 'ring']);
+    // flight. Mode 1 fills the slice; mode 0 is a thin vane, dropped to the plate on slice 0. With
+    // blade pitch on, zf0 is the LEADING edge and the sector climbs from there — on slice 0 that edge
+    // still starts on the plate, so the ramp prints as a staircase off solid material.
+    const zf0 = P.mode ? z0 : (i === 0 ? z0 : z0 + (P.t - D.bEnv)/2);
+    for (let b = 0; b < P.nf; b++){
+        const a0 = off + TAU*b/P.nf;
+        out.push([sector(D.rHub - 0.3, D.rTip, zf0, zf0 + D.vaneZ, a0, a0 + D.w, 24, D.bSlope), 'flight']);
+    }
+    for (let s = 0; s < D.nSt; s++){
+        const aS = TAU*s/D.nSt;
+        // fuse depth into this slice's own stop band — capped by the ceiling so a key never pokes
+        // into its own void and a catch never breaks through the slice top at fine layer heights
+        const ov = Math.min(0.4, 0.6*D.ceilH);
+        // key: grows up off this slice's solid top face into the void of the slice above
+        if (i < P.n - 1)
+            out.push([rotZ(sector(D.rk0, D.rk1, z1 - ov, z1 + P.gap + D.voidH - D.clr,
+                                 -D.kW/2, D.kW/2, 5), off + aS), 'key']);
+        // catches: hang from this slice's void ceiling, bracketing the key below at mid-travel
+        if (i > 0) for (const sgn of [-1, 1])
+            out.push([rotZ(sector(D.rk0, D.rk1, z0 - P.gap + D.clr, z0 + D.voidH + ov,
+                                 sgn*D.half - D.kW/2, sgn*D.half + D.kW/2, 5),
+                          off - D.stepNom + aS), 'catch']);
+    }
+    // in-hub clock-spring: one arc ribbon per interface, floating 2 layers above this slice's
+    // spring-band ring (sag-not-weld, fully supported — no bridging). Down-anchor fuses the start
+    // to THIS slice; up-anchor fuses the end into the recess ceiling of the slice ABOVE, placed
+    // where the end sits at the PRINTED pose. Start side alternates to balance the bore load.
+    if (P.spr && i < P.n - 1){
+        const zb0 = z1 + P.gap, zb1 = zb0 + D.fh;
+        const rc0 = D.qmid - P.sprT/2, rc1 = D.qmid + P.sprT/2;
+        const st = Math.PI/2 + (i%2)*Math.PI;
+        out.push([sector(rc0, rc1, zb0, zb1, off + st, off + st + D.sweep), 'flex']);
+        out.push([sector(D.rq0 + 0.3, D.rq1 - 0.3, z1 - 0.3, zb1, off + st - D.abw, off + st + 0.06), 'flex']);
+        const aEnd = offUp - D.pPrint + st + D.sweep;
+        out.push([sector(D.rq0 + 0.3, D.rq1 - 0.3, zb0, (i + 1)*D.dz + D.voidS + Math.min(0.3, 0.6*D.ceilS),
+                         aEnd - 0.06, aEnd + D.abw), 'flex']);
+    }
+    return out;
+}
+
+// Mode 0 only: our own supports. One or two pillars per flight pair, standing in the middle of the
+// angular overlap so they land on solid flight both ends, necked down to a single extrusion width at
+// the top so the first twist shears them instead of the mechanism.
+function breakaway(D, i, off){
+    const out = [];
+    if (P.mode || P.posts < 1 || i >= P.n - 1) return out;
+    // posts stand 1.5 steps into the sector, so on a ramped blade they meet the surfaces that much
+    // further up the climb
+    const sN = D.bSlope*D.stepNom;
+    const zTop = i*D.dz + (i === 0 ? 0 : (P.t - D.bEnv)/2) + 1.5*sN + D.vaneZ;
+    const zBot = (i + 1)*D.dz + (P.t - D.bEnv)/2 + 0.5*sN;
+    const h = zBot - zTop;
+    if (h <= 2*P.layer) return out;
+    const neck = Math.min(Math.max(2*P.layer, 0.4), h*0.45), body = h - neck;
+    const bW = Math.max(0.9, 2*P.noz), nW = P.noz + 0.02;
+    for (let b = 0; b < P.nf; b++){
+        const aMid = off + TAU*b/P.nf + 1.5*D.stepNom;
+        for (let k = 0; k < P.posts; k++){
+            const fr = P.posts === 1 ? 0.72 : 0.42 + 0.4*k;
+            const r = D.rHub + (D.rTip - D.rHub)*fr;
+            out.push(rotZ(sector(r - bW/2, r + bW/2, zTop, zTop + body, -bW/2/r, bW/2/r, 3), aMid));
+            out.push(rotZ(sector(r - nW/2, r + nW/2, zTop + body, zBot, -nW/2/r, nW/2/r, 3), aMid));
+        }
+    }
+    return out;
+}
+
+// ───────────── release key ─────────────
+// A separate tool, never part of the coupon export. Plate above the retaining cap, a centering
+// skirt around the tip, and one finger per flight gap: the finger fills the gap between two flight
+// sectors of the TOP slice (minus clearance each side), so torque bears on the flight edge faces —
+// in-plane loading, where even the 1 mm vane is stiff. Built in USE orientation (fingers down) for
+// the preview; the STL export flips it plate-down so it prints flat with no supports.
+function buildKey(D, poseStep){
+    const out = [];
+    const off = (P.n - 1)*poseStep;
+    const zf0 = P.mode ? (P.n - 1)*D.dz : (P.n - 1)*D.dz + (P.t - D.bEnv)/2;   // top-slice flight bottom, as in slice()
+    const zF0 = zf0 + Math.max(0.2, P.keyClr);        // finger bottom: catches the full edge height
+    const capTop = D.Lz + P.gap + 1.4 + 1.0;          // shaft stub + retaining cap
+    const zP0 = capTop + 0.4, zP1 = zP0 + 2.4;        // plate
+    const rIn = D.postR + 1.4 + 0.6;                  // clears the cap flange
+    const rOut = D.rTip + 2.8;
+    const rF0 = Math.max(D.rHub + P.keyClr, D.postR + 2.0);   // finger inner radius, clear of hub and cap
+    const clrA = P.keyClr/rF0;                        // angular clearance, conservative at the root
+    const g = TAU/P.nf - D.w;                         // gap between flight sectors
+    const fw = (g - 2*clrA)*rF0;                      // finger width at the root, mm
+    const lev = rOut + (P.keyWing >= 2 ? P.keyWing : 0);
+    out.push(ring(rIn, rOut, zP0, zP1, 72));
+    out.push(ring(D.rTip + P.keyClr, rOut, zF0, zP0 + 0.5, 72));    // centering skirt, overlapped into the plate
+    if (fw > 0.2) for (let b = 0; b < P.nf; b++){
+        const a0 = off + TAU*b/P.nf + D.w + clrA, a1 = off + TAU*(b + 1)/P.nf - clrA;
+        out.push(sector(rF0, D.rTip, zF0, zP1, a0, a1));
+    }
+    if (P.keyWing >= 2) for (const s of [0, 1]){
+        const hw = 9/rOut;                            // 18 mm wide at the rim
+        out.push(rotZ(sector(rOut - 0.3, rOut + P.keyWing, zP0, zP1, -hw, hw), off + s*Math.PI));
+    }
+    return { solids: out, fw, lev, rF0 };
+}
+// Rotate pi about x and re-seat on z=0: prints plate-down. Rotation, so winding survives.
+function flipForPrint(solids){
+    let zhi = -Infinity;
+    for (const s of solids) for (let i = 2; i < s.V.length; i += 3) if (s.V[i] > zhi) zhi = s.V[i];
+    for (const s of solids) for (let i = 0; i < s.V.length; i += 3){
+        s.V[i+1] = -s.V[i+1]; s.V[i+2] = zhi - s.V[i+2];
+    }
+    return solids;
+}
+
+function build(twistF){
+    const D = derive();
+    const solids = [], tags = [];
+    const put = (s, t) => { solids.push(s); tags.push(t); };
+    const zc = D.Lz + P.gap;
+    put(ring(0.001, D.postR, 0, zc + 1.4, 48), 'frame');
+    // step used for the PREVIEW pose; the printed part is always mid-travel
+    const stepPose = D.stepMin + (D.stepMax - D.stepMin)*clamp(twistF, 0, 1);
+    for (let i = 0; i < P.n; i++){
+        const off = i*stepPose;
+        for (const [g, k] of slice(D, i, off, (i + 1)*stepPose))
+            put(g, (k === 'key' ? 'k' : k === 'catch' ? 'c' : k === 'flight' ? 'f' : k === 'band' ? 'b' : k === 'flex' ? 'x' : 's') + i);
+        for (const s of breakaway(D, i, off)) put(s, 'post');
+    }
+    // retaining cap, fused to the shaft. Underside is a 45 deg staircase in 3 steps so the ledge
+    // never overhangs more than one step — no support, no droop over the top slice.
+    const NS = 3, flange = 1.4;
+    for (let k = 0; k < NS; k++)
+        put(ring(0.001, D.postR + flange*(k + 1)/NS, zc + flange*k/NS, zc + flange*(k + 1)/NS, 48), 'frame');
+    put(ring(0.001, D.postR + flange, zc + flange, zc + flange + 1.0, 48), 'frame');
+    return { D, solids, tags };
+}
+
+// What a caliper will read off the print. Measured off the SAME solids the STL writer gets, because
+// several of the sliders are design inputs rather than finished dimensions and the difference is
+// exactly what makes an export look wrong: the stack height above counts slices only, while the part
+// also carries the shaft stub and the retaining cap, and "shaft Ø" is the bore the slices run on —
+// the printed shaft comes out 2 x 0.55 mm fatter than that so the bore has somewhere to sit.
+function envelope(solids){
+    let r2 = 0, zlo = Infinity, zhi = -Infinity;
+    for (const s of solids){
+        const V = s.V;
+        for (let i = 0; i < V.length; i += 3){
+            const d = V[i]*V[i] + V[i+1]*V[i+1];
+            if (d > r2) r2 = d;
+            if (V[i+2] < zlo) zlo = V[i+2];
+            if (V[i+2] > zhi) zhi = V[i+2];
+        }
+    }
+    return { dia: 2*Math.sqrt(r2), h: zhi - zlo, zlo, zhi };
+}
+
+// ───────────── checks ─────────────
+function verify(D, solids){
+    const msgs = [];
+    const add = (ok, txt, warn) => msgs.push({ ok, warn, txt });
+    let open = 0, neg = 0;
+    for (const s of solids){ open += openEdges(s); if (solidVolume(s) <= 0) neg++; }
+    add(open === 0, open === 0 ? 'every solid closes (0 open edges)' : open + ' open edges — the mesh is not watertight');
+    add(neg === 0, neg === 0 ? 'all volumes positive' : neg + ' solids inside-out');
+
+    // continuity: at the tightest twist the sectors must still meet
+    const overlapMin = D.w - D.stepMax;
+    const overlapArc = overlapMin*D.rTip;
+    add(overlapArc >= 0.8, overlapArc >= 0.8
+        ? 'flight stays continuous where the stops let it sit (' + (overlapMin*DEG).toFixed(1) + '\u00b0 = ' + overlapArc.toFixed(1) + ' mm of overlap at the tip, tight end)'
+        : overlapMin >= 0
+            ? 'flight overlap at the tight stop is only ' + overlapArc.toFixed(2) + ' mm of arc at the tip — a hair from tearing. Cut Travel.'
+            : 'flight TEARS OPEN at the tight stop — ' + (-overlapMin*DEG).toFixed(1) + '\u00b0 gap between slices. Cut Travel or widen the sector.');
+    if (D.rev) add(true, 'screw REVERSES: RH ' + D.pMin.toFixed(0) + ' mm/turn at the tight stop, through flat at Twist ' + (-D.stepMin/(D.stepMax - D.stepMin)*100).toFixed(0) + '%, to LH ' + D.pRev.toFixed(0) + ' mm/turn at the loose stop', 1);
+    if (D.w >= D.wMax - 1e-9) add(false, 'sector width capped by flight count — flights nearly merge at the root (and the key loses its finger gaps). Fewer flights or less Travel.');
+    if (D.half + D.kW/2 >= Math.PI/2 - 0.03) add(false, 'stop catches reach the neighbouring station 90\u00b0 away — cut Travel.');
+
+    // layer arithmetic — a gap that is not a whole number of layers is the usual reason a
+    // print-in-place part comes off the plate welded
+    const nG = P.gap/P.layer, nT = P.t/P.layer, whole = x => Math.abs(x - Math.round(x)) < 0.03;
+    add(whole(nG) && nG >= 1.97, 'interface gap ' + P.gap.toFixed(2) + ' mm = ' + nG.toFixed(2) + ' layers'
+        + (whole(nG) && nG >= 1.97 ? ' \u2014 clean 2+ layer break' : ' \u2014 want a whole number, 2 or more. Hit snap.'));
+    add(whole(nT) && nT >= 5, 'slice thickness ' + P.t.toFixed(2) + ' mm = ' + nT.toFixed(2) + ' layers'
+        + (whole(nT) && nT >= 5 ? '' : ' \u2014 want a whole number, 5 or more'));
+
+    // supports
+    if (P.mode){
+        const ok = D.lead <= 5.5;
+        add(ok, 'SUPPORTS OFF. Largest overhang in the part is the ' + D.lead.toFixed(1)
+            + ' mm leading wedge at the tip, bridged off same-layer flight'
+            + (ok ? '' : ' \u2014 over 5.5 mm it will droop. More slices, or less pitch.'));
+        add(true, 'void ceiling is a ' + (D.rs1 - D.rs0).toFixed(1) + ' mm annular bridge anchored both edges; cap ledge steps at 45\u00b0', 1);
+    } else {
+        const nP = (P.n - 1)*P.nf*P.posts, aN = (P.noz + 0.02)*Math.min(Math.max(2*P.layer, 0.4), (D.dz - D.vaneZ)*0.45);
+        const rM = D.rHub + (D.rTip - D.rHub)*0.72;
+        const tq = nP*aN*30/(P.n - 1)*rM/1000;   // per interface, PLA ~30 MPa shear, upper bound
+        add(nP > 0, nP + ' breakaway posts, ' + (P.noz + 0.02).toFixed(2) + ' mm neck \u2014 slicer support still OFF, ours carry the vanes');
+        add(tq < 1.2, 'shear torque to free one interface \u2248 ' + tq.toFixed(2) + ' N\u00b7m'
+            + (tq < 1.2 ? ' \u2014 twistable by hand' : ' \u2014 too stiff, drop Posts per pair or use full-thickness mode'));
+    }
+
+    // blade pitch: the ramp is paid for out of the slice, so report what was actually delivered
+    if (P.bpitch > 0.01){
+        const got = D.bGot >= P.bpitch - 0.15;
+        add(got, got
+            ? 'blade ramps ' + D.bGot.toFixed(1) + '\u00b0 at the tip, ' + D.bHub.toFixed(1) + '\u00b0 at the root \u2014 ' + D.bRise.toFixed(2) + ' mm of rise across the sector, inside the ' + P.t.toFixed(2) + ' mm slice'
+            : 'blade pitch capped at ' + D.bGot.toFixed(1) + '\u00b0 of the ' + P.bpitch.toFixed(0) + '\u00b0 asked \u2014 ' + (P.t - D.bMinT).toFixed(2) + ' mm is all the rise this slice has room for. Thicker slices' + (P.mode ? '' : ', or a thinner vane') + '.');
+        add(D.bNorm >= 2*P.noz, 'blade ' + D.vaneZ.toFixed(2) + ' mm vertical = ' + D.bNorm.toFixed(2) + ' mm normal to the ramp at the tip'
+            + (D.bNorm >= 2*P.noz ? '' : ' \u2014 under 2 extrusion widths, it will print as one wall'));
+        add(D.bSep >= 2*P.layer - 1e-6, 'blade-to-blade gap at the tight stop ' + D.bSep.toFixed(2) + ' mm = ' + (D.bSep/P.layer).toFixed(1) + ' layers'
+            + (D.bSep >= 2*P.layer - 1e-6 ? ' \u2014 the ramp stays inside its own slice, so it can only open the interface, never close it' : ' \u2014 the ramp is reaching across the interface'));
+    }
+
+    // stop band has to fit inside the hub, or the catches go back to fouling the flight
+    const bandOK = D.rs1 <= D.rHub - 0.5 && D.rs1 - D.rs0 >= 0.9;
+    add(bandOK, bandOK
+        ? 'stop band r ' + D.rs0.toFixed(1) + '\u2013' + D.rs1.toFixed(1) + ' mm sits clear of the flight root at ' + (D.rHub - 0.3).toFixed(1)
+        : 'stop band runs past the hub — the catches will weld to the flight below. Raise Hub \u2300 or drop Shaft \u2300.');
+    const tabArc = D.kW*D.rk1;
+    const tabOK = tabArc >= 3*P.noz, engOK = D.eng >= 3*P.layer - 1e-6;
+    add(tabOK && engOK, 'stop tabs ' + tabArc.toFixed(1) + ' mm of arc \u00d7 ' + D.eng.toFixed(2) + ' mm engagement at r ' + D.rk1.toFixed(1)
+        + (tabOK ? '' : ' \u2014 under 3 extrusions wide, they will shear')
+        + (engOK ? '' : ' \u2014 under 3 layers of engagement, the keys will ride over'));
+    add(D.ceilH >= 3*P.layer - 1e-6, 'void ceiling ' + D.ceilH.toFixed(2) + ' mm = ' + (D.ceilH/P.layer).toFixed(1) + ' layers'
+        + (D.ceilH >= 3*P.layer - 1e-6 ? '' : ' \u2014 too thin; thicker slices or finer layers'));
+
+    // in-hub return springs
+    if (P.spr){
+        const wind = 2*D.swing;
+        const capOK = D.thMax >= wind + 0.05;
+        add(capOK, 'spring winds ' + (wind*DEG).toFixed(1) + '\u00b0 loose\u2192tight vs ' + (D.thMax*DEG).toFixed(0)
+            + '\u00b0 elastic capacity (' + (D.sweep*DEG).toFixed(0) + '\u00b0 arc at r ' + D.qmid.toFixed(1) + ')'
+            + (capOK ? '' : ' \u2014 the ribbon yields. Thinner ribbon, less Travel, or a bigger hub for a longer arc.'));
+        const avail = (P.sprB - P.sprT)/2 - 0.35;
+        add(avail >= D.breathe, 'C-spring breathing room ' + avail.toFixed(2) + ' mm vs ' + D.breathe.toFixed(2) + ' mm of radial squirm at full wind'
+            + (avail >= D.breathe ? '' : ' \u2014 the arc jams on its band walls. Wider band or less Travel.'));
+        add(D.ceilS >= 3*P.layer - 1e-6, 'spring-recess ceiling ' + D.ceilS.toFixed(2) + ' mm = ' + (D.ceilS/P.layer).toFixed(1) + ' layers'
+            + (D.ceilS >= 3*P.layer - 1e-6 ? '' : ' \u2014 under 3 layers. Shorter ribbon height or thicker slices.'));
+        add(P.sprT >= P.noz - 1e-6, 'ribbon ' + P.sprT.toFixed(2) + ' \u00d7 ' + D.fh.toFixed(2)
+            + ' mm, floating on a ' + (P.gap/P.layer).toFixed(0) + '-layer air gap, fully supported below'
+            + (P.sprT >= P.noz - 1e-6 ? '' : ' \u2014 under one extrusion width, it cannot print'));
+        add(true, 'one spring per interface, all identical \u2014 equal rates make the lobes SHARE the twist equally. Rate '
+            + D.kSpr.toFixed(1) + ' N\u00b7mm/rad; ' + (D.kSpr*wind).toFixed(1) + ' N\u00b7mm at full wind', 1);
+        add(true, 'printed + exported RELAXED at the least-screwy stop (0.42 mm of air at the stop faces) \u2014 tension only ever pulls toward less screwy', 1);
+    }
+
+    // faceting and leakage: what the coupon exists to measure
+    add(true, 'staircase facet ' + D.lead.toFixed(1) + ' mm at the tip per slice'
+        + (D.bRise > 0.005 ? ', ramped over by the blade pitch' : ''), 1);
+    const leak = (P.n - 1)*P.gap*(D.rTip - D.rHub);
+    add(true, 'leak area ' + leak.toFixed(1) + ' mm\u00b2 across ' + (P.n - 1) + ' interfaces', 1);
+    return msgs;
+}
+
+// ───────────── print recipe ─────────────
+function recipeText(D, env){
+    const L = P.layer.toFixed(2), pad = (s, n) => (s + ' ' + '.'.repeat(40)).slice(0, n);
+    const l = [];
+    l.push('BAMBU STUDIO \u2014 print-in-place, ' + L + ' mm layers, PLA');
+    l.push('the part is designed to need NO support. do not let');
+    l.push('the slicer add any \u2014 it fills the interfaces and welds');
+    l.push('the stack solid, which is what locked the last one.');
+    l.push('');
+    l.push('SUPPORT');
+    l.push('  ' + pad('enable support', 30) + ' OFF' + (P.mode ? '' : '   (our posts do it)'));
+    l.push('  if you switch it on anyway:');
+    l.push('    ' + pad('type', 28) + ' normal (auto)');
+    l.push('    ' + pad('on build plate only', 28) + ' ON  \u2190 keeps it out');
+    l.push('    ' + pad('style', 28) + ' snug');
+    l.push('    ' + pad('top / bottom z distance', 28) + ' ' + L + ' mm (1 layer)');
+    l.push('    ' + pad('xy distance', 28) + ' 0.40 mm');
+    l.push('    ' + pad('interface layers', 28) + ' 0');
+    l.push('    ' + pad('threshold angle', 28) + ' 0\u00b0, paint by hand only');
+    l.push('');
+    l.push('QUALITY');
+    l.push('  ' + pad('layer height', 30) + ' ' + L + ' mm');
+    l.push('  ' + pad('initial layer height', 30) + ' ' + L + ' mm');
+    l.push('  ' + pad('line width', 30) + ' ' + P.noz.toFixed(2) + ' mm');
+    l.push('  ' + pad('precise wall', 30) + ' ON');
+    l.push('  ' + pad('elephant foot compensation', 30) + ' 0.15 mm');
+    l.push('  ' + pad('seam position', 30) + ' aligned');
+    l.push('  ' + pad('ironing', 30) + ' OFF   (welds the gaps)');
+    l.push('');
+    l.push('STRENGTH');
+    l.push('  ' + pad('wall loops', 30) + ' 3');
+    l.push('  ' + pad('top / bottom shell layers', 30) + ' 4 / 4');
+    l.push('  ' + pad('sparse infill', 30) + ' 25 % grid');
+    l.push('  ' + pad('detect thin wall', 30) + ' ON');
+    l.push('');
+    l.push('SPEED  (the gaps are bridges \u2014 slow them)');
+    l.push('  ' + pad('overhang 25-50% / 50-75%', 30) + ' 40 / 25 mm/s');
+    l.push('  ' + pad('bridge', 30) + ' 30 mm/s');
+    l.push('  ' + pad('small perimeter', 30) + ' 30 mm/s, threshold 6 mm');
+    l.push('');
+    l.push('COOLING');
+    l.push('  ' + pad('slow down for overhangs', 30) + ' ON');
+    l.push('  ' + pad('fan on bridges / overhangs', 30) + ' 100 %');
+    l.push('');
+    l.push('PLATE');
+    l.push('  as exported ...................... \u2300 ' + env.dia.toFixed(1) + ' \u00d7 ' + env.h.toFixed(1)
+        + ' mm tall');
+    l.push('    (' + P.n + ' slices = ' + D.Lz.toFixed(1) + ' mm of that; the rest is the');
+    l.push('     shaft stub and the retaining cap. shaft prints');
+    l.push('     \u2300 ' + (2*D.postR).toFixed(1) + ' mm \u2014 the ' + P.boreD.toFixed(1) + ' mm bore rides on it.)');
+    l.push('  orientation ...................... as exported, do not rotate');
+    l.push('  brim ............................. none (' + P.tipD.toFixed(0) + ' mm base disc)');
+    l.push('  filament ......................... PLA. not PETG \u2014 PETG');
+    l.push('                                     bridges its own ' + P.gap.toFixed(2) + ' mm gaps shut.');
+    l.push('');
+    l.push('OFF THE PLATE');
+    l.push('  print the RELEASE KEY too (STL key \u2014 exports flipped');
+    l.push('  plate-down, prints flat, no supports).');
+    l.push('  hold the base disc, drop the key over the top');
+    l.push('  flights, twist. each interface cracks in turn' + (P.mode ? '' : ' (post') + '');
+    l.push('  ' + (P.mode ? 'as the freed slice swings to its stop and the' : 'necks shear), the freed slice swings to its stop,'));
+    l.push('  ' + (P.mode ? 'stops carry the torque to the next one down.' : 'and the stops carry torque to the next one down.'));
+    l.push('  ' + (P.n - 1) + ' interfaces \u00d7 ' + P.gap.toFixed(2) + ' mm, ' + (P.gap/P.layer).toFixed(0) + ' layers each.');
+    if (P.spr){
+        l.push('  return springs are PRINTED IN \u2014 one clock-spring');
+        l.push('  arc per interface, in its own hub band. the part');
+        l.push('  prints at its least-screwy pose: that IS the relaxed');
+        l.push('  state. equal rates share the twist equally.');
+    }
+    return l.join('\n');
+}
+
+// ───────────── STL ─────────────
+function saveSTL(name, solids){
+    let n = 0; for (const s of solids) n += s.I.length/3;
+    const buf = new ArrayBuffer(84 + n*50), dv = new DataView(buf);
+    dv.setUint32(80, n, true);
+    let o = 84;
+    for (const s of solids){
+        const V = s.V, I = s.I;
+        for (let t = 0; t < I.length; t += 3){
+            const a = I[t]*3, b = I[t+1]*3, c = I[t+2]*3;
+            const ux = V[b]-V[a], uy = V[b+1]-V[a+1], uz = V[b+2]-V[a+2];
+            const vx = V[c]-V[a], vy = V[c+1]-V[a+1], vz = V[c+2]-V[a+2];
+            let nx = uy*vz - uz*vy, ny = uz*vx - ux*vz, nz = ux*vy - uy*vx;
+            const Lm = Math.hypot(nx, ny, nz) || 1; nx /= Lm; ny /= Lm; nz /= Lm;
+            dv.setFloat32(o, nx, true); dv.setFloat32(o+4, ny, true); dv.setFloat32(o+8, nz, true); o += 12;
+            for (const p of [a, b, c]){
+                dv.setFloat32(o, V[p], true); dv.setFloat32(o+4, V[p+1], true); dv.setFloat32(o+8, V[p+2], true); o += 12;
+            }
+            dv.setUint16(o, 0, true); o += 2;
+        }
+    }
+    const url = URL.createObjectURL(new Blob([buf], { type: 'model/stl' }));
+    const a = document.createElement('a'); a.href = url; a.download = name; a.click();
+    setTimeout(()=>URL.revokeObjectURL(url), 4000);
+}
+
+// ───────────── viewer ─────────────
+const host = document.getElementById('view');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0d0d1a);
+const cam = new THREE.PerspectiveCamera(42, 1, 0.5, 2000);
+cam.up.set(0, 0, 1); cam.position.set(74, -86, 52);
+const rend = new THREE.WebGLRenderer({ antialias: true });
+rend.setPixelRatio(Math.min(devicePixelRatio, 2));
+host.appendChild(rend.domElement);
+const ctrl = new OrbitControls(cam, rend.domElement);
+ctrl.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x141420, 1.05));
+const dl = new THREE.DirectionalLight(0xffffff, 1.15); dl.position.set(60, -80, 120); scene.add(dl);
+const grid = new THREE.GridHelper(120, 12, 0x243, 0x1a1a2c);
+grid.rotation.x = Math.PI/2; scene.add(grid);
+
+let meshes = [];
+const MAT = [0x59c7ff, 0x5ad46a, 0xffb347, 0xff8fa3, 0xc39bff, 0x7fe3d4, 0xffd24a, 0x9fd6ff, 0xffa06b, 0x8ee6a0, 0xb0f0ff, 0xffc9de];
+
+function toGeom(s){
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(s.V, 3));
+    g.setIndex(new THREE.BufferAttribute(s.I, 1));
+    g.computeVertexNormals();
+    return g;
+}
+
+function render(){
+    for (const m of meshes){ scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
+    meshes = [];
+    const { D, solids, tags } = build(P.tw/100);
+    for (let i = 0; i < solids.length; i++){
+        const tg = tags[i], kind = tg[0];
+        const col = tg === 'frame' ? 0x555568 : tg === 'post' ? 0xff5445 : MAT[(+tg.slice(1))%MAT.length];
+        let op = 1;
+        if (P.hub){   // x-ray: body ghosted, flights barely there, keys/catches solid in slice colours
+            if (tg === 'post') continue;
+            if (tg === 'frame') op = 0.12;
+            else if (kind === 'f') op = 0.06;
+            else if (kind === 's') op = 0.09;
+            else if (kind === 'b') op = 0.16;
+        }
+        const mesh = new THREE.Mesh(toGeom(solids[i]), new THREE.MeshStandardMaterial({
+            color: col, roughness: 0.55, metalness: 0.15, side: THREE.DoubleSide,
+            transparent: op < 1, opacity: op, depthWrite: op === 1 }));
+        scene.add(mesh); meshes.push(mesh);
+    }
+    const f = (x, d) => isFinite(x) ? x.toFixed(d === undefined ? 1 : d) : '\u221e';
+    const row = (a, b, c) => '<div class="r"><span>' + a + '</span><b' + (c ? ' style="color:' + c + '"' : '') + '>' + b + '</b></div>';
+    let h = '';
+    h += row('stack', P.n + ' slices \u00b7 ' + f(D.Lz) + ' mm of slices');
+    h += row('step per slice', f(D.stepNom*DEG) + '\u00b0 nominal');
+    h += row('sector width', f(D.w*DEG) + '\u00b0');
+    h += row('blade pitch', f(D.bGot) + '\u00b0 tip \u00b7 ' + f(D.bHub) + '\u00b0 hub'
+        + (P.bpitch > 0.01 ? ' \u00b7 asked ' + f(P.bpitch, 0) + '\u00b0' : ''),
+        Math.abs(D.bGot - P.bpitch) < 0.15 ? '' : 'var(--warn)');
+    h += D.rev
+        ? row('PITCH RANGE', 'RH ' + f(D.pMin, 0) + ' \u2192 \u221e \u2192 LH ' + f(D.pRev, 0) + ' mm/turn', 'var(--green)')
+        : row('PITCH RANGE', f(D.pMin, 0) + ' \u2013 ' + f(D.pMax, 0) + ' mm/turn', 'var(--green)');
+    h += D.rev
+        ? row('\u2514 handedness', 'REVERSES \u00b7 flat at Twist ' + f(-D.stepMin/(D.stepMax - D.stepMin)*100, 0) + ' %', 'var(--warn)')
+        : row('\u2514 ratio', f(D.pMax/D.pMin, 2) + '\u00d7 \u00b7 nominal ' + f(P.pitch, 0), 'var(--dim)');
+    h += row('stop swing', '\u00b1' + f(D.swing*DEG) + '\u00b0 per interface \u00b7 asked \u00b1' + f(D.travel*DEG) + '\u00b0');
+    h += row('wrap at nominal', f(D.wrapNom, 0) + '\u00b0');
+    const env = envelope(solids);
+    h += row('AS EXPORTED', '\u2300' + f(env.dia) + ' \u00d7 ' + f(env.h) + ' mm tall', 'var(--accent)');
+    h += row('\u2514 shaft \u00b7 bore', f(2*D.postR) + ' \u00b7 ' + f(P.boreD) + ' mm as printed', 'var(--dim)');
+    const vol = solids.reduce((a, s)=>a + Math.abs(solidVolume(s)), 0);
+    h += row('volume', f(vol/1000, 2) + ' cm\u00b3 \u00b7 ' + solids.length + ' solids');
+    document.getElementById('out').innerHTML = h;
+
+    let g = '';
+    g += row('slice', (P.t/P.layer).toFixed(2) + ' layers', Math.abs(P.t/P.layer - Math.round(P.t/P.layer)) < 0.03 ? 'var(--green)' : 'var(--warn)');
+    g += row('interface gap', (P.gap/P.layer).toFixed(2) + ' layers', Math.abs(P.gap/P.layer - Math.round(P.gap/P.layer)) < 0.03 && P.gap/P.layer >= 1.97 ? 'var(--green)' : 'var(--warn)');
+    g += row('void / ceiling', (D.voidH/P.layer).toFixed(1) + ' / ' + (D.ceilH/P.layer).toFixed(1) + ' layers');
+    if (D.bRise > 0.005)
+        g += row('blade rise / gap', D.bRise.toFixed(2) + ' mm \u00b7 ' + (D.bSep/P.layer).toFixed(1) + ' layers blade-to-blade',
+                 D.bSep/P.layer >= 1.97 ? 'var(--green)' : 'var(--warn)');
+    g += row('biggest overhang', f(P.mode ? D.lead : D.postH) + ' mm ' + (P.mode ? 'bridged wedge' : 'post height'));
+    document.getElementById('layers').innerHTML = g;
+
+    const msgs = verify(D, solids);
+    if (P.keyShow){
+        const stepPose = D.stepMin + (D.stepMax - D.stepMin)*clamp(P.tw/100, 0, 1);
+        const K = buildKey(D, stepPose);
+        for (const s of K.solids){
+            const mesh = new THREE.Mesh(toGeom(s), new THREE.MeshStandardMaterial({
+                color: 0xd8dce8, roughness: 0.4, metalness: 0.3, side: THREE.DoubleSide,
+                transparent: true, opacity: 0.88 }));
+            scene.add(mesh); meshes.push(mesh);
+        }
+        const fwOK = K.fw >= 3*P.noz;
+        msgs.push({ ok: fwOK, txt: fwOK
+            ? 'key fingers ' + K.fw.toFixed(1) + ' mm wide at the root — bear on the flight edges in-plane, the stiff direction'
+            : 'key fingers only ' + K.fw.toFixed(1) + ' mm at the root — under 3 extrusions. Fewer flights or a narrower sector.' });
+        const fitOK = K.rF0 <= D.rTip - 3;
+        if (!fitOK) msgs.push({ ok: false, txt: 'key fingers have no radial room — tip ⌀ too close to the hub/cap' });
+        msgs.push({ ok: true, warn: 1, txt: 'key lever radius ' + K.lev.toFixed(0) + ' mm — '
+            + (1000/K.lev).toFixed(0) + ' N at the wings per N·m of cracking torque' });
+    }
+    document.getElementById('s-show').className = P.spr ? 'on' : '';
+    const hb = document.getElementById('b-hub');
+    hb.className = P.hub ? 'on' : '';
+    hb.textContent = 'hub x-ray: ' + (P.hub ? 'ON' : 'OFF');
+    document.getElementById('k-show').className = P.keyShow ? 'on' : '';
+    document.getElementById('msg').innerHTML = msgs.map(m =>
+        '<div class="' + (m.ok ? (m.warn ? 'w' : 'p') : 'f') + '">' + (m.ok ? (m.warn ? '\u00b7 ' : '\u2713 ') : '\u2717 ') + m.txt + '</div>').join('');
+    document.getElementById('recipe').textContent = recipeText(D, env);
+    document.getElementById('m-note').innerHTML = P.mode
+        ? 'Flight fills the slice, so the only air beneath it is the interface gap. <b>Nothing in the part needs support</b> &mdash; slice with support OFF.'
+        : 'Thin vane floating at mid-slice. It cannot print unsupported, so we generate our own necked posts and still leave slicer support OFF. Stiffer to free than full-thickness.';
+    document.getElementById('m-1').className = P.mode ? 'on' : '';
+    document.getElementById('m-0').className = P.mode ? '' : 'on';
+    window.__COUPON = { D, solids, tags, msgs };
+}
+
+function resize(){
+    const w = host.clientWidth, h = host.clientHeight;
+    cam.aspect = w/h; cam.updateProjectionMatrix(); rend.setSize(w, h);
+}
+addEventListener('resize', resize);
+
+// ───────────── controls ─────────────
+const BIND = [
+    ['p-pitch','pitch',0], ['p-tip','tipD',0], ['p-hub','hubD',1], ['p-bore','boreD',1], ['p-nf','nf',0],
+    ['p-n','n',0], ['p-t','t',2], ['p-gap','gap',2], ['p-trav','trav',0], ['p-vane','vane',1],
+    ['p-posts','posts',0], ['p-layer','layer',2], ['p-noz','noz',2], ['p-tw','tw',0],
+    ['p-bpitch','bpitch',0], ['p-kclr','keyClr',2], ['p-kwing','keyWing',0],
+    ['p-sprt','sprT',2], ['p-sprf','sprF',1], ['p-sprb','sprB',1],
+];
+function syncUI(){
+    for (const [id, key, dec] of BIND){
+        const el = document.getElementById(id), lab = document.getElementById('v-' + id.slice(2));
+        el.value = P[key]; lab.textContent = (+P[key]).toFixed(dec);
+    }
+}
+for (const [id, key, dec] of BIND){
+    const el = document.getElementById(id), lab = document.getElementById('v-' + id.slice(2));
+    el.value = P[key];
+    if (Number.isFinite(+el.value) && +el.value !== P[key]) P[key] = +el.value;   // the slider is the authority
+    lab.textContent = (+el.value).toFixed(dec);
+    el.oninput = ()=>{ P[key] = parseFloat(el.value); lab.textContent = P[key].toFixed(dec); render(); };
+}
+document.getElementById('k-show').onclick = ()=>{ P.keyShow = P.keyShow ? 0 : 1; render(); };
+document.getElementById('b-hub').onclick = ()=>{ P.hub = P.hub ? 0 : 1; render(); };
+document.getElementById('s-show').onclick = ()=>{ P.spr = P.spr ? 0 : 1; render(); };
+document.getElementById('b-key').onclick = ()=>{
+    // Key is cut for the MID-TRAVEL pose, same as the coupon export — that is where the stops
+    // centre the flights, so it is the pose the print comes off the plate in.
+    const D = derive();
+    const K = buildKey(D, D.stepNom);
+    saveSTL('vp-key-' + P.nf + 'f-' + P.tipD.toFixed(0) + 'mm.stl', flipForPrint(K.solids));
+};
+document.getElementById('m-1').onclick = ()=>{ P.mode = 1; render(); };
+document.getElementById('m-0').onclick = ()=>{ P.mode = 0; render(); };
+document.getElementById('b-snap').onclick = ()=>{
+    P.gap = Math.max(2, Math.round(P.gap/P.layer))*P.layer;
+    P.t = Math.max(5, Math.round(P.t/P.layer))*P.layer;
+    P.gap = Math.round(P.gap*1000)/1000; P.t = Math.round(P.t*1000)/1000;
+    syncUI(); render();
+};
+// Deterministic fix-up pass: satisfy every check the panel can flag, touching as few parameters
+// as possible — geometry knobs first, the user's Travel intent cut only as a last resort.
+function optimize(){
+    const L = P.layer, snap = (v, n) => Math.max(n, Math.round(v/L))*L;
+    P.gap = Math.round(snap(P.gap, 2)*1000)/1000;
+    P.t = Math.round(snap(P.t, 5)*1000)/1000;
+    for (let it = 0; it < 6; it++){
+        let D = derive();
+        // support-free flight: thin the slices until the leading wedge bridges; posts as fallback
+        if (P.mode && D.lead > 5.4){
+            const dzMax = 5.0*P.pitch/(TAU*D.rTip);
+            const t2 = snap(Math.min(P.t, dzMax - P.gap), 5);
+            if (t2 + P.gap > dzMax + 1e-6 && t2 <= 5*L + 1e-6){ P.mode = 0; P.posts = Math.max(1, P.posts); }
+            else P.t = Math.round(t2*1000)/1000;
+        }
+        if (!P.mode && P.vane < 2*P.noz) P.vane = Math.round((2*P.noz + 0.1)*10)/10;
+        D = derive();
+        // hub must hold the stop band (and the spring band when springs are on)
+        const needHub = 2*(D.rs0 + 2.2);
+        if (P.hubD < needHub) P.hubD = Math.min(26, Math.ceil(needHub*2)/2);
+        if (P.tipD < P.hubD + 8) P.tipD = Math.min(60, Math.ceil(P.hubD + 8));
+        D = derive();
+        // springs: height inside the recess budget, thickness from elastic capacity, band from breathing
+        if (P.spr){
+            P.sprF = Math.max(0.4, Math.min(P.sprF, P.t - D.clr - 3*L - 0.01));
+            D = derive();
+            const tCap = 60*D.sArc/(3500*(2*D.swing + 0.08));
+            P.sprT = Math.round(Math.max(P.noz, Math.min(P.sprT, tCap, 1.4))*20)/20;
+            D = derive();
+            const bNeed = P.sprT + 0.7 + 2*D.breathe + 0.05;
+            if (P.sprB < bNeed) P.sprB = Math.min(5, Math.round(bNeed*10)/10);
+            D = derive();
+            if (D.thMax < 2*D.swing + 0.05 && P.trav > 15) P.trav -= 10;   // ribbon at min: cut travel
+        }
+        D = derive();
+        // travel must leave the flight continuous and the stops clear of each other
+        if (((D.w - D.stepMax)*D.rTip < 0.85 || D.half + D.kW/2 >= Math.PI/2 - 0.04) && P.trav > 15) P.trav -= 10;
+        D = derive();
+        // blade pitch: if the slice cannot deliver the asked angle at printable blade thickness,
+        // align the ask with what the geometry delivers
+        if (P.bpitch > 0.01 && D.bGot < P.bpitch - 0.15) P.bpitch = Math.max(0, Math.floor(D.bGot));
+    }
+    P.trav = Math.max(10, Math.round(P.trav/5)*5);
+    syncUI(); render();
+}
+document.getElementById('b-opt').onclick = optimize;
+document.getElementById('b-stl').onclick = ()=>{
+    // Mid-travel is the stops' design pose — but a printed-in spring must print RELAXED, so with
+    // hub springs on the export pose moves to the least-screwy stop + one extrusion of air.
+    const D0 = derive();
+    const fr = P.spr ? Math.max(0, Math.min(1, (D0.pPrint - D0.stepMin)/Math.max(1e-9, D0.stepMax - D0.stepMin))) : 0.5;
+    const { solids } = build(fr);
+    saveSTL('vp-coupon-' + P.n + 'x' + P.t.toFixed(1) + 'mm-' + (P.spr ? 'sprung' : P.mode ? 'nosup' : 'posts') + '.stl', solids);
+};
+document.getElementById('b-copy').onclick = ()=>{
+    navigator.clipboard.writeText(document.getElementById('recipe').textContent);
+    const b = document.getElementById('b-copy'); b.textContent = 'copied';
+    setTimeout(()=>{ b.textContent = 'copy recipe'; }, 1200);
+};
+document.getElementById('b-reset').onclick = ()=>{
+    Object.assign(P, JSON.parse(JSON.stringify(DEF)));
+    syncUI(); render();
+};
+
+resize(); render();
+(function loop(){ requestAnimationFrame(loop); ctrl.update(); rend.render(scene, cam); })();
+</script>
+</body>
+</html>

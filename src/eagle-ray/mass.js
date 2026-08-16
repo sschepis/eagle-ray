@@ -11,7 +11,7 @@
 // CG envelope gate fires: the target is unreachable with that pack.
 // ─────────────────────────────────────────────────────────────────────────────
 import { battery, esc, actuator, material, MOTORS } from '../core/registries.js';
-import { mkModel, buildAirframeParts, SHELL_WALL } from './solids.js';
+import { mkModel, buildAirframeParts, SHELL_WALL, resolveFuselagePackage, FUSELAGE_PACKAGES, fuselageBay, fuselageBayRaw, fuselageBatterySpan } from './solids.js';
 import { diag } from '../core/diagnostics.js';
 
 // Exact closed-solid volume + centroid (tetrahedral sum over the triangle soup).
@@ -96,26 +96,40 @@ export function massRollup(spec, opts = {}){
         items.push({ kind: 'servo', name: 'SV_' + id + ' ×' + n, massG: +mass.toFixed(1), cgZ: +zS.toFixed(1) });
         M0 += mass; Mz0 += mass*zS;
     }
-    const escE = esc(opts.escSel || 'ESC20');
+    const pkg = resolveFuselagePackage(spec);
+    const bay = fuselageBay(m, pkg);
+    const addItem = (kind, name, massG, z) => {
+        items.push({ kind, name, massG: +massG.toFixed(1), cgZ: +z.toFixed(1) });
+        M0 += massG; Mz0 += massG*z;
+    };
+    // FC + RX + camera + GPS now live in the pod, so they join the rollup by name.
+    const zF = bay.z0 + 0.34*(bay.z1 - bay.z0);
+    if (pkg.fc) addItem('fc', 'FC20', 6, zF);
+    if (pkg.rx) addItem('rx', 'RX', 3, zF);
+    if (pkg.camera) addItem('camera', 'CAM_NANO', 12, bay.z1 - 12);
+    if (pkg.gps) addItem('gps', 'GPS/compass', 9, bay.z0 + 0.78*(bay.z1 - bay.z0));
+
+    const escE = esc(pkg.escSel || 'ESC20');
     const escMass = (escE && escE.massG) || 8;
-    const zE = WING.zLE(0.30) - WING.chord(0.30)*0.42;
-    items.push({ kind: 'esc', name: opts.escSel || 'ESC20', massG: escMass, cgZ: +zE.toFixed(1) });
-    M0 += escMass; Mz0 += escMass*zE;
+    const zE = bay.z0 + 0.66*(bay.z1 - bay.z0);          // the pod's forward shelf
+    addItem('esc', pkg.escSel || 'ESC20', escMass, zE);
     const wireMass = 0.04*M0;
     M0 += wireMass;
     items.push({ kind: 'allowance', name: 'wiring + harness', massG: +wireMass.toFixed(1), cgZ: 0 });
 
-    // THE BATTERY SOLVE (D3.3): the pack lands where the all-up CG hits the target.
-    const packId = opts.batterySel || (spec && spec.airframe && spec.airframe.batterySel) || 'B3S1300';
-    const pack = battery(packId);
-    const batMass = (pack && pack.massG) || 73;
+    // THE BATTERY SOLVE (D3.3): the stack lands where the all-up CG hits the target.
+    let batMass = 0;
+    for (const id of pkg.batteries){ const p = battery(id); batMass += (p && p.massG) || 73; }
+    const batSpan = fuselageBatterySpan(pkg);
+    const pack = battery(pkg.batteries[0]);
     const zNose = WING.zRootLE();
     const targetZ = zNose - P.cgBelow;
-    const zN = WING.zRootLE() - 6, zT = Math.min(m.DUCT.zTap() + m.DUCT.half() + 62, zN - 26);
     let batteryZ = (targetZ*(M0 + batMass) - Mz0)/batMass;
-    batteryZ = Math.max(zT + 12, Math.min(zN - 14, batteryZ));      // inside the pod, with clearance
+    // along the pod (the pack's only home — the belly is the engine's, the wing
+    // interior the plenums'), clear of its end walls and the strap rails
+    batteryZ = Math.max(bay.z0 + batSpan/2 + 6, Math.min(bay.z1 - batSpan/2 - 6, batteryZ));
     const reachable = Math.abs(batteryZ - (targetZ*(M0 + batMass) - Mz0)/batMass) < 1e-9;
-    items.push({ kind: 'battery', name: packId, massG: batMass, cgZ: +batteryZ.toFixed(1) });
+    items.push({ kind: 'battery', name: pkg.batteries.join('+'), massG: +batMass.toFixed(1), cgZ: +batteryZ.toFixed(1) });
     const totalMassG = M0 + batMass;
     const cgZ = (Mz0 + batMass*batteryZ)/totalMassG;
     return {
@@ -137,7 +151,7 @@ export function cgGate(spec, rollup){
     const diagnostics = [];
     if (!rollup.reachable)
         diagnostics.push(diag('MASS.CG_ENVELOPE', 'block', 'airframe.cgBelow', +rollup.batteryZ.toFixed(0),
-            `CG target unreachable: the battery solve hits the pod wall at z ${rollup.batteryZ.toFixed(0)} mm — ` +
+            `CG target unreachable: the battery solve hits the aft bay wall at z ${rollup.batteryZ.toFixed(0)} mm — ` +
             `achieved CG ${rollup.cg.z.toFixed(0)} vs target ${rollup.targetZ.toFixed(0)} mm`));
     else
         diagnostics.push(diag('MASS.CG_ENVELOPE', 'info', 'airframe.cgBelow', +rollup.cg.z.toFixed(0),
@@ -168,12 +182,18 @@ export function massCgFast(P, WING, DUCT){
         const zS = WING.zLE(0.4) - WING.chord(0.4)*0.30;
         M0 += mass; Mz0 += mass*zS;
     }
-    const pack = battery(P.batterySel || 'B3S1300');
-    const batMass = (pack && pack.massG) || 73;
+    const pkg = FUSELAGE_PACKAGES[P.fuselageSel || 'standard'] || FUSELAGE_PACKAGES.standard;
+    let batMass = 0;
+    for (const id of pkg.batteries){ const p = battery(id); batMass += (p && p.massG) || 73; }
+    if (pkg.fc) { M0 += 6; Mz0 += 0; }
+    if (pkg.rx) { M0 += 3; Mz0 += 0; }
+    if (pkg.camera) { M0 += 12; Mz0 += 0; }
+    if (pkg.gps) { M0 += 9; Mz0 += 0; }
     const targetZ = WING.zRootLE() - P.cgBelow;
+    const batSpan = fuselageBatterySpan(pkg);
     let batteryZ = (targetZ*(M0 + batMass) - Mz0)/batMass;
-    const zN = WING.zRootLE() - 6, zT = Math.min(DUCT.zTap() + DUCT.half() + 62, zN - 26);
-    batteryZ = Math.max(zT + 12, Math.min(zN - 14, batteryZ));
+    const bay = fuselageBayRaw(P, WING, DUCT, pkg);
+    batteryZ = Math.max(bay.z0 + batSpan/2 + 6, Math.min(bay.z1 - batSpan/2 - 6, batteryZ));
     const totalMassG = M0 + batMass;
     const cgZ = (Mz0 + batMass*batteryZ)/totalMassG;
     return { totalMassG: +totalMassG.toFixed(0), cgZ: +cgZ.toFixed(0), batteryZ: +batteryZ.toFixed(0), targetZ: +targetZ.toFixed(0) };

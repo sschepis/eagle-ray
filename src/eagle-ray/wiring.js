@@ -7,7 +7,7 @@
 // along the floor plate or the chamber roofs, which is where the printed
 // channels are; the wingtip antenna runs take the tip rib channels.
 // ─────────────────────────────────────────────────────────────────────────────
-import { mkModel, ductGates, chamberFootprints, elevonBand, floorHalf } from './solids.js';
+import { mkModel, ductGates, chamberFootprints, elevonBand, floorHalf, fuselageBay, FUSELAGE_PACKAGES } from './solids.js';
 import { diag } from '../core/diagnostics.js';
 
 const WIRE_G_PER_M = 1.5;                                   // 28 AWG silicone, ~1.5 g/m
@@ -22,14 +22,17 @@ export function wireRuns(m){
     const floorY = ax => WING.gull(ax) + floorHalf(m, ax, 0.5);
     const zAt = (ax, t) => WING.zLE(ax) - WING.chord(ax)*t;
     const runs = [];
-    const esc = { x: S2*0.26, y: floorY(0.26), z: zAt(0.26, 0.42) };
-    const fc = { x: S2*0.30, y: floorY(0.30), z: zAt(0.30, 0.58) };
-    const batZ = P.batteryZ ?? 40;
-    const podAxisY = -P.podDrop;
-    // battery → ESC (through the pod wall forward of the tap), ESC → FC, FC → motor
+    // the electronics live in the removable pod now: battery mid-bay (solved z),
+    // ESC forward, FC aft — all on the centreline, on the bay floor
+    const pkg = FUSELAGE_PACKAGES[P.fuselageSel || 'standard'] || FUSELAGE_PACKAGES.standard;
+    const b = fuselageBay(m, pkg);
+    const yB = b.axisY;
+    const esc = { x: 0, y: yB, z: b.z0 + 0.66*(b.z1 - b.z0) };
+    const fc = { x: 0, y: yB, z: b.z0 + 0.34*(b.z1 - b.z0) };
+    const batZ = P.batteryZ ?? (b.z0 + b.z1)/2;
+    // battery → ESC → FC, straight along the bay floor; FC → motor drops through the wing
     runs.push({ label: 'battery→ESC', g: 2, pts: [
-        { x: 0, y: podAxisY, z: batZ }, { x: 0, y: podAxisY, z: 60 },
-        { x: S2*0.20, y: floorY(0.20), z: 70 }, esc,
+        { x: 0, y: yB, z: batZ }, esc,
     ]});
     runs.push({ label: 'ESC→FC', g: 3, pts: [esc, fc] });
     runs.push({ label: 'FC→motor', g: 3, pts: [

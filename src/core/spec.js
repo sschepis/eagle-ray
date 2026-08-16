@@ -37,6 +37,7 @@ export const SCHEMA = {
             E('podNoseF', 'number', 1, 0.5, 1.5, 0.05, '', 'Pod nose fullness (1 = classic, higher = fuller)'),
             E('podTailR', 'number', 0.75, 0.5, 1, 0.05, '\u00d7r', 'Pod tail-end radius, fraction of max'),
             E('podKeel', 'number', 0, 0, 8, 1, 'mm', 'Ventral keel blade depth (0 = none)'),
+            E('fuselageSel', 'string', 'standard', null, null, null, '', 'Center fuselage package (swappable pod)', { enum: ['slim', 'standard', 'sensor', 'endurance'] }),
             E('elevonDef', 'number', 0, -25, 25, 1, '\u00b0', 'Elevon deflection (TE down positive)'),
             E('camTilt', 'number', 15, 0, 30, 5, '\u00b0', 'Chin camera tilt'),
             E('motorPos', 'number', -25, -50, 180, 2, 'mm', 'Motor position (+ = aft of the root TE)'),

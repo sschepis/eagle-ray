@@ -54,7 +54,7 @@ const BIND = [['p-dp','dp',0], ['p-v','vAir',0], ['p-bal','balance',2], ['p-cc',
               ['p-m','massG',0], ['p-span','span',0], ['p-ch','chord',0], ['p-tc','tc',1], ['p-le','leFull',0],
               ['p-cg','cgBelow',0], ['p-n','n',0], ['p-occ','portOpen',0], ['p-bl','motorLen',0], ['p-re','motorPos',0],
               ['p-dr','motorDrop',0],
-              ['p-pdr','podDrop',0], ['p-pr','podR',0], ['p-pw','podWall',1],
+              ['p-pw','podWall',1],
               ['p-pmt','podMidT',2], ['p-pnf','podNoseF',2], ['p-ptr','podTailR',2], ['p-pk','podKeel',0],
               ['p-tl','tailLen',0], ['p-tw','tailW',0], ['p-td','tailDef',0], ['p-ta','tailAz',0],
               ['p-ed','elevonDef',0], ['p-ct','camTilt',0]];
@@ -76,6 +76,13 @@ for (const [id, key, dec] of BIND){
         if (key === 'n'){ P.portsTop = []; P.portsBot = []; sectorButtons(); }
         render();
     };
+}
+{
+    const sel = document.getElementById('p-fsel');
+    if (sel){
+        sel.value = P.fuselageSel || 'standard';
+        sel.onchange = () => { P.fuselageSel = sel.value; render(); };
+    }
 }
 function sectorButtons(){
     const box = document.getElementById('sect');
@@ -375,7 +382,7 @@ gizmo.setSize(0.7);
 scene.add(gizmo.getHelper());
 const handleProxy = new THREE.Object3D();
 scene.add(handleProxy);
-let selId = null, selGate = -1, selCorner = -1;
+let selId = null, selGate = -1, selCorner = -1, selLabel = null;
 
 const HMAT = new THREE.MeshBasicMaterial({ color: 0x6fd3ff });
 const HMAT_ON = new THREE.MeshBasicMaterial({ color: 0xffb347 });
@@ -704,7 +711,7 @@ rend.domElement.addEventListener('pointerup', e => {
         return !rec || rec.sgn === camSide;
     });
     if (!picks.length && all.length){
-        selId = null; selGate = -1; selCorner = -1; selBox = -1; selBoxCorner = -1; drawSel();
+        selId = null; selLabel = null; selGate = -1; selCorner = -1; selBox = -1; selBoxCorner = -1; drawSel();
         const el = document.getElementById('selinfo');
         if (el) el.textContent = camSide > 0
             ? 'that duct is on the underside — orbit under the plane to select it'
@@ -712,19 +719,35 @@ rend.domElement.addEventListener('pointerup', e => {
         return;
     }
     if (picks.length){
-        const id = picks[0].object.userData.pick;
-        if (id !== selId){ selId = id; selGate = -1; selCorner = -1; selBox = -1; selBoxCorner = -1; }
+        const o = picks[0].object;
+        const id = o.userData.pick;
+        if (id !== selId){
+            selId = id; selLabel = o.userData.pickLabel || null;
+            selGate = -1; selCorner = -1; selBox = -1; selBoxCorner = -1;
+        }
+        console.log('[PICK]', id, selLabel ? '· ' + selLabel : '', JSON.stringify(meshInfo(o)));
         drawSel(); say();
     } else {
-        selId = null; selGate = -1; selCorner = -1; selBox = -1; selBoxCorner = -1; drawSel(); say();
+        selId = null; selLabel = null; selGate = -1; selCorner = -1; selBox = -1; selBoxCorner = -1; drawSel(); say();
     }
 });
+function meshInfo(o){
+    o.geometry.computeBoundingBox();
+    const b = o.geometry.boundingBox;
+    const size = [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z].map(v => +v.toFixed(1));
+    const c = o.material && o.material.color ? '#' + o.material.color.getHexString() : '?';
+    return { name: o.name, sizeMm: size, color: c, verts: o.geometry.attributes.position.count };
+}
 function say(){
     const el = document.getElementById('selinfo');
     if (!el) return;
-    if (!selId){ el.textContent = 'nothing selected — click a duct'; return; }
+    if (!selId){ el.textContent = 'nothing selected — click a part or duct'; return; }
     const rec = BOUNDS.find(b => b.id === selId);
-    const lab = (rec && rec.label) || selId;
+    if (!rec){
+        el.textContent = (selLabel || selId) + ' — selected · see console for details';
+        return;
+    }
+    const lab = rec.label || selId;
     const n = rec ? rec.framesRaw.length : 0;
     const nEd = Object.keys(P.gateEdits).filter(k => k.indexOf(selId + '|') === 0).length;
     const nDr = (P.gateDrops[selId] || []).length;

@@ -14,8 +14,9 @@ const P = {
     motorDrop: 31,                                      // engine axis BELOW the root centreline — belly pod
     podDrop: 6, podR: 24, podWall: 2,                   // the central teardrop pod: depth below camber,
     podMidT: 0.42, podNoseF: 1, podTailR: 0.75, podKeel: 0,  // max radius, wall — plus the fuselage
-                                                             // shaping set: max-section station, nose
-                                                             // fullness, tail fineness, keel blade
+    fuselageSel: 'standard',                             // D1.8: the swappable center-fuselage package
+                                                              // shaping set: max-section station, nose
+                                                              // fullness, tail fineness, keel blade
     motorD: 55, ductD: 58,          // D3.1/fit: the nacelle wraps the DUCT, the can only has to pass inside it                                       // D3.1: the shared device motor can diameter (E5550 — D5.5 loop default)
                                                         // max radius, wall thickness (sled hinges on it)
     tailLen: 110, tailW: 22, tailDef: 8, tailAz: 0,
